@@ -55,13 +55,23 @@ ZERO = Decimal(0)
 
 #: (code, libellé, préfixes). Les comptes de correction (28, 29, 39, 49, 59) n'y figurent
 #: pas : ils suivent l'actif qu'ils corrigent.
+#:
+#: ⚠️ 4 décembre 2026 : LES COMPTES COURTS DU PLAN PAR DÉFAUT. Le plan proposé aux dossiers
+#: (`plan_syscohada.py`) offre 11, 21, 23 et 28, que la table ne connaissait qu'à trois
+#: chiffres : la liasse échouait à ses contrôles et le fichier DGI répondait 409. Chacun
+#: rejoint la ligne de son sens générique, le préfixe le plus long l'emportant toujours
+#: (111 reste en CF, 211 en AE, 234 en AL) :
+#:   21 « Immobilisations incorporelles », sans nature : AH, la ligne de 218 (autres) ;
+#:   23 « Bâtiments, installations techniques et agencements » : AK, celle de 231 et 232 ;
+#:   11 « Réserves », sans nature : CG, celle de 118 (autres réserves) ;
+#:   28 : voir le rattachement des comptes racines, plus bas.
 ACTIF: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("AE", "Frais de développement et de prospection", ("211", "2181", "2191")),
     ("AF", "Brevets, licences, logiciels et droits similaires", ("212", "213", "214", "2193")),
     ("AG", "Fonds commercial et droit au bail", ("215", "216")),
-    ("AH", "Autres immobilisations incorporelles", ("217", "218", "219")),
+    ("AH", "Autres immobilisations incorporelles", ("21", "217", "218", "219")),
     ("AJ", "Terrains", ("22",)),
-    ("AK", "Bâtiments", ("231", "232", "233", "237", "2391")),
+    ("AK", "Bâtiments", ("23", "231", "232", "233", "237", "2391")),
     ("AL", "Aménagements, agencements et installations", ("234", "235", "238", "2392", "2393")),
     ("AM", "Matériel, mobilier et actifs biologiques", ("24",)),
     ("AN", "Matériel de transport", ("245", "2495")),
@@ -85,7 +95,7 @@ PASSIF: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("CD", "Primes liées au capital social", ("105",)),
     ("CE", "Écarts de réévaluation", ("106",)),
     ("CF", "Réserves indisponibles", ("111", "112", "113")),
-    ("CG", "Réserves libres", ("118",)),
+    ("CG", "Réserves libres", ("11", "118")),
     ("CH", "Report à nouveau", ("12",)),
     ("CL", "Subventions d'investissement", ("14",)),
     ("CM", "Provisions réglementées", ("15",)),
@@ -291,21 +301,34 @@ def etablir_les_etats_dgi(soldes: dict[str, Decimal]) -> EtatsDgi:
 
     # Un amortissement porté au compte racine (28, 29) : le plan de référence n'offre que
     # lui. S'il n'y a qu'une ligne d'immobilisation qu'il puisse corriger, il s'y
-    # rattache, et c'est dit ; sinon il reste non couvert, et le dépôt attend la
-    # ventilation (281, 283, 284…).
+    # rattache, et c'est dit.
+    #
+    # ⚠️ 4 décembre 2026 : S'IL Y EN A PLUSIEURS, il allait aux comptes non couverts, et
+    # tout dossier tenu au plan par défaut (28 « Amortissements », à côté de 21, 23 et 24)
+    # voyait sa DSF refusée. La règle miroir (2811 corrige 211) ne dit rien d'un compte à
+    # deux chiffres : il se rattache donc à la ligne dont le brut est le PLUS FORT, celle
+    # qu'il corrige le plus vraisemblablement, et c'est dit. Les totaux (AZ, BZ) et le
+    # résultat n'en dépendent pas ; seul le net de chaque ligne attend la ventilation
+    # (281, 283, 284…). Sans immobilisation au bilan, il reste non couvert.
     for compte, solde in a_rattacher:
         candidates = _IMMOBILISATIONS_AMORTISSABLES if compte == "28" else _IMMOBILISATIONS
         portees = [c for c in candidates if actif[c][0] > 0]
-        if len(portees) == 1:
-            actif[portees[0]][1] += -solde
-            noter(portees[0], compte)
-            avertissements.append(
-                f"Le compte {compte} n'est pas ventilé par nature : ses {_fcfa(-solde)} sont "
-                f"rattachés à la seule immobilisation du bilan ({portees[0]}). Ventilez-le "
-                "(281, 283, 284…) pour lever cet avertissement."
-            )
-        else:
+        if not portees:
             non_couverts.append(compte)
+            continue
+        cible = max(portees, key=lambda c: actif[c][0])
+        actif[cible][1] += -solde
+        noter(cible, compte)
+        avertissements.append(
+            f"Le compte {compte} n'est pas ventilé par nature : ses {_fcfa(-solde)} sont "
+            + (
+                f"rattachés à la seule immobilisation du bilan ({cible}). "
+                if len(portees) == 1
+                else f"rattachés à l'immobilisation la plus importante du bilan ({cible}), "
+                f"parmi {', '.join(portees)}. "
+            )
+            + "Ventilez-le (281, 283, 284…) pour lever cet avertissement."
+        )
 
     # Le résultat de l'exercice, puis les soldes intermédiaires (définitions du modèle).
     r = resultat

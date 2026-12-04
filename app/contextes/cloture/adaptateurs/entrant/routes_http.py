@@ -50,7 +50,6 @@ from app.contextes.cloture.api import (
     determiner_le_systeme,
     etablir_le_passage,
     moissonner,
-    postes_du_systeme,
 )
 from app.contextes.cloture.application.exercice_clos import (
     ClotureRefusee,
@@ -220,7 +219,8 @@ def assembler_la_liasse(entreprise: str, exercice: str) -> Liasse:
     # sa propre version du chiffre d'affaires, écrite avant qu'il en existe une.
     ca = chiffre_affaires(soldes)
     # 15 octobre 2026 : le régime à la clôture décide du système (décret 2019/262).
-    systeme, systeme_non_valide = determiner_le_systeme(dossier.regime_au(periode.cloture))
+    regime = regime_a_la_cloture(dossier, periode)
+    systeme, systeme_non_valide = determiner_le_systeme(regime)
     seuil = _seuil_d_adhesion(periode.cloture)
     droit = apprecier_le_droit(
         dossier,
@@ -230,7 +230,13 @@ def assembler_la_liasse(entreprise: str, exercice: str) -> Liasse:
         borne_adhesion=seuil.borne if seuil else None,
         **_depot_de_la_dsf(dossier, periode),
     )
-    etats = assembler_les_etats(soldes, systeme, systeme_non_valide=systeme_non_valide)
+    etats = assembler_les_etats(
+        soldes,
+        systeme,
+        systeme_non_valide=systeme_non_valide,
+        # 4 décembre 2026 : le SMT tire ses variations des à-nouveaux, comme le fichier.
+        ouverture=soldes_d_ouverture(ecritures),
+    )
 
     moisson = moissonner(ecritures)
     passage = etablir_le_passage(
@@ -239,7 +245,7 @@ def assembler_la_liasse(entreprise: str, exercice: str) -> Liasse:
         parametres(),
         periode.cloture,
         droit_a_l_abattement_cga=droit.ouvert,
-        au_regime_igs=dossier.regime_au(periode.cloture) == "IGS",
+        au_regime_igs=regime == "IGS",
     )
 
     return Liasse(
@@ -272,7 +278,7 @@ def assembler_la_liasse(entreprise: str, exercice: str) -> Liasse:
         abattement_cga_ecarte=passage.abattement_cga_ecarte,
         impot=estimer_l_impot(
             forme_juridique=str(dossier.forme_juridique),
-            regime=dossier.regime_au(periode.cloture),
+            regime=regime,
             resultat_fiscal=passage.resultat_fiscal,
             chiffre_affaires=ca,
             parametres=parametres(),
@@ -281,13 +287,50 @@ def assembler_la_liasse(entreprise: str, exercice: str) -> Liasse:
     )
 
 
-def _depot_de_la_dsf(dossier, periode) -> dict:
-    """L'échéance de la DSF de l'exercice et la date de son accusé, s'il y en a un
-    (CGI art. 119 (2), voir `droit_cga.py`). Un centre ou un type inconnu : rien n'est
-    rendu, et le droit s'apprécie sans cette condition plutôt que de se fermer à tort."""
+def regime_a_la_cloture(dossier, periode):
+    """Le régime fiscal du dossier à la clôture de l'exercice, ou un refus lisible.
+
+    ⚠️ 4 décembre 2026 : `regime_au` lève `StatutIntrouvable` quand l'histoire du dossier
+    ne couvre pas la date (régime jamais saisi, saisi après la clôture). Les routes de la
+    liasse et de la DSF la laissaient passer : une erreur 500, sans un mot. 409, comme le
+    portefeuille, parce que le dossier existe et que c'est sa fiche qu'il faut compléter.
+    """
+    from app.contextes.portefeuille.api import StatutIntrouvable
+
+    try:
+        return dossier.regime_au(periode.cloture)
+    except StatutIntrouvable as absence:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"le régime fiscal de {dossier.denomination} au {periode.cloture:%d/%m/%Y} "
+                f"(clôture de l'exercice {periode.libelle}) n'est pas renseigné : le système "
+                "de la DSF ne peut pas être choisi. Complétez l'historique des régimes du "
+                f"dossier dans le portefeuille. ({absence})"
+            ),
+        ) from absence
+
+
+def soldes_d_ouverture(ecritures) -> dict[str, Decimal]:
+    """Les soldes des à-nouveaux de l'exercice : l'ouverture dont le SMT tire ses variations.
+
+    4 décembre 2026 : la liasse et le fichier SMT les lisent de la même façon.
+    """
+    from app.contextes.cloture.domaine.a_nouveau import JOURNAL_DES_A_NOUVEAUX
+
+    a_nouveaux = [e for e in ecritures if e.journal == JOURNAL_DES_A_NOUVEAUX]
+    return {s.compte: s.solde for s in balance(a_nouveaux)}
+
+
+def echeance_de_la_dsf(dossier, periode) -> date | None:
+    """L'échéance de dépôt de la DSF de l'exercice (catalogue des obligations, par centre :
+    DGE 15 mars, CIME 15 avril, CFLP 15 mai), ou `None` si le centre ou le type manque.
+
+    Extraite le 4 décembre 2026 : la validation, le constat du dépôt et « Ma DSF » la
+    lisent aussi, et une seconde copie du calcul finirait par en différer.
+    """
     from app.contextes.obligations.api import DepotTypesObligationMemoire, calculer_echeance
     from app.contextes.portefeuille.api import StatutIntrouvable
-    from app.contextes.transverse.api import atelier, reference_de_depot
 
     dsf = next(
         (t for t in DepotTypesObligationMemoire().charger(periode.cloture) if t.code == "DSF"),
@@ -296,16 +339,28 @@ def _depot_de_la_dsf(dossier, periode) -> dict:
     try:
         centre = dossier.rattachement_au(periode.cloture)
     except StatutIntrouvable:
-        return {}
+        return None
     if dsf is None:
+        return None
+    return calculer_echeance(
+        dsf, fin_de_periode=periode.cloture, centre=centre, cloture_exercice=periode.cloture
+    )
+
+
+def _depot_de_la_dsf(dossier, periode) -> dict:
+    """L'échéance de la DSF de l'exercice et la date de son accusé, s'il y en a un
+    (CGI art. 119 (2), voir `droit_cga.py`). Un centre ou un type inconnu : rien n'est
+    rendu, et le droit s'apprécie sans cette condition plutôt que de se fermer à tort."""
+    from app.contextes.transverse.api import atelier, reference_de_depot
+
+    echeance = echeance_de_la_dsf(dossier, periode)
+    if echeance is None:
         return {}
     accuse = atelier().portail.retrouver(
         reference_de_depot(dossier.niu, "DSF", periode.ouverture, periode.cloture)
     )
     return {
-        "echeance_declaration": calculer_echeance(
-            dsf, fin_de_periode=periode.cloture, centre=centre, cloture_exercice=periode.cloture
-        ),
+        "echeance_declaration": echeance,
         "deposee_le": a_douala(accuse.depose_le).date() if accuse else None,
         "au": aujourd_hui(),
     }
@@ -362,11 +417,30 @@ def lire_plan(
                 for c, lib, p, n in COMPTE_DE_RESULTAT
             ),
         ]
+    # 4 décembre 2026 : le Système minimal lit le calcul du modèle SMT (`etats_smt.py`),
+    # celui de la liasse et du fichier, et non plus le plan simplifié de `postes.py`.
+    from app.contextes.cloture.domaine.etats_smt import (
+        LIBELLES_SMT,
+        LIGNES_ACTIF,
+        LIGNES_PASSIF,
+        LIGNES_RESULTAT,
+        PREFIXES_SMT,
+    )
+
+    produits = {"recettes_ventes", "autres_recettes", "variation_dettes"}
+    sens = (
+        [(c, "ACTIF") for c in LIGNES_ACTIF]
+        + [(c, "PASSIF") for c in LIGNES_PASSIF if c != "resultat"]
+        + [(c, "PRODUIT" if c in produits else "CHARGE") for c in LIGNES_RESULTAT]
+    )
     return [
         LignePlan(
-            code=p.code, libelle=p.libelle, sens=p.sens.value, prefixes=list(p.prefixes)
+            code=LIBELLES_SMT[c][0],
+            libelle=LIBELLES_SMT[c][1],
+            sens=cote,
+            prefixes=list(PREFIXES_SMT[c]),
         )
-        for p in postes_du_systeme(systeme)
+        for c, cote in sens
     ]
 
 

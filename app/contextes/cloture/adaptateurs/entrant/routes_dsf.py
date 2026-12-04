@@ -128,6 +128,18 @@ class DSFDeLExercice(BaseModel):
     depot_hors_plateforme: DepotHorsPlateforme | None = None
 
 
+def _echeance(entreprise: str, exercice: str):
+    """L'échéance de dépôt de la DSF de l'exercice, ou `None` (voir `echeance_de_la_dsf`)."""
+    from app.contextes.cloture.adaptateurs.entrant.routes_http import echeance_de_la_dsf
+
+    try:
+        dossier = depot_dossiers().lire(entreprise)
+    except EntrepriseIntrouvable:
+        return None
+    periode = next((e for e in dossier.exercices if e.libelle == exercice), None)
+    return None if periode is None else echeance_de_la_dsf(dossier, periode)
+
+
 def _versions(entreprise: str, exercice: str) -> list[DeclarationDSF]:
     return _depot().de_l_exercice(entreprise, exercice)
 
@@ -236,12 +248,17 @@ class FormatDgi(BaseModel):
 
 
 def _format_dgi(entreprise: str, exercice: str):
-    from app.contextes.cloture.adaptateurs.entrant.routes_http import depot_ecritures
+    from app.contextes.cloture.adaptateurs.entrant.routes_http import (
+        depot_ecritures,
+        regime_a_la_cloture,
+        soldes_d_ouverture,
+    )
     from app.contextes.cloture.application.format_dgi import (
         etat_du_format_dgi,
         etat_du_format_smt,
     )
-    from app.contextes.cloture.domaine.a_nouveau import JOURNAL_DES_A_NOUVEAUX
+    from app.contextes.cloture.application.liasse import determiner_le_systeme
+    from app.contextes.cloture.domaine.entites import SystemeDsf
     from app.contextes.comptabilite.api import balance
 
     try:
@@ -259,15 +276,14 @@ def _format_dgi(entreprise: str, exercice: str):
     def soldes(libelle: str) -> dict[str, Decimal]:
         return {s.compte: s.solde for s in balance(depot_ecritures(entreprise).toutes(libelle))}
 
-    # Le système suit le régime à la clôture (voir `determiner_le_systeme`).
-    if dossier.regime_au(periode.cloture) != "REEL":
+    # Le système suit le régime à la clôture. ⚠️ 4 décembre 2026 : par `determiner_le_systeme`
+    # et non plus par un test local (« tout ce qui n'est pas REEL est SMT ») : un régime
+    # inconnu donnait le Normal à la liasse et le SMT au fichier. Une seule règle désormais.
+    systeme, _ = determiner_le_systeme(regime_a_la_cloture(dossier, periode))
+    if systeme is SystemeDsf.MINIMAL:
         # 11 novembre 2026 : l'IGS dépose au Système minimal de trésorerie.
         def ouverture(libelle: str) -> dict[str, Decimal]:
-            a_nouveaux = [
-                e for e in depot_ecritures(entreprise).toutes(libelle)
-                if e.journal == JOURNAL_DES_A_NOUVEAUX
-            ]
-            return {s.compte: s.solde for s in balance(a_nouveaux)}
+            return soldes_d_ouverture(depot_ecritures(entreprise).toutes(libelle))
 
         smt = etat_du_format_smt(
             soldes(exercice),
@@ -459,7 +475,13 @@ def valider(acces: AccesRequis, entreprise: str, exercice: str, version: int) ->
     exiger_dossier(acces, Permission.REVISER_DOSSIER, entreprise)
     dsf = _version(entreprise, exercice, version)
     try:
-        validee = valider_la_dsf(dsf, par=acces.compte, a_l_instant=maintenant())
+        validee = valider_la_dsf(
+            dsf,
+            par=acces.compte,
+            a_l_instant=maintenant(),
+            # 4 décembre 2026 : passée l'échéance, les avantages du centre sont perdus.
+            echeance=_echeance(entreprise, exercice),
+        )
     except (DSFNonPreparable, TransitionDSFRefusee) as refus:
         raise HTTPException(status_code=409, detail=str(refus)) from refus
     _depot().enregistrer(validee)
@@ -518,6 +540,7 @@ def deposer(
             portail=atelier().portail,
             journal=atelier().journal,
             a_l_instant=maintenant(),
+            echeance=_echeance(entreprise, exercice),
         )
     except (DSFNonPreparable, TransitionDSFRefusee, AccuseIncoherent) as refus:
         raise HTTPException(status_code=409, detail=str(refus)) from refus
@@ -566,16 +589,24 @@ def _dossier_pour_l_agent(entreprise: str, exercice: str) -> str:
     from app.contextes.cloture.adaptateurs.entrant.routes_pieces_dsf import (
         lignes_des_pieces_dsf,
     )
+    from app.contextes.cloture.application.format_dgi import EtatDuFormatSmt
 
     dossier, periode, etat = _format_dgi(entreprise, exercice)
     fiche = dossier.fiche_dsf
+    # 4 décembre 2026 : le système se lit sur l'état rendu par `_format_dgi`, qui suit la
+    # règle unique (`determiner_le_systeme`). Le SMT n'a ni DZ ni XI : ses totaux à lui.
+    smt = isinstance(etat, EtatDuFormatSmt)
+    total, resultat = (
+        (etat.etats.total_actif, etat.etats.resultat_g)
+        if smt
+        else (etat.etats.passif["DZ"], etat.etats.resultat["XI"])
+    )
     lignes = [
         f"Forme juridique : {dossier.forme_juridique}",
         f"Activité déclarée au dossier : {dossier.activite or 'non renseignée'}",
         f"Exercice : du {periode.ouverture:%d/%m/%Y} au {periode.cloture:%d/%m/%Y}",
-        f"Système : {'normal' if dossier.regime_au(periode.cloture) == 'REEL' else 'SMT'}",
-        f"Total du bilan : {etat.etats.passif['DZ']} FCFA ; résultat : "
-        f"{etat.etats.resultat['XI']} FCFA",
+        f"Système : {'SMT' if smt else 'normal'}",
+        f"Total du bilan : {total} FCFA ; résultat : {resultat} FCFA",
     ]
     if fiche is None:
         lignes.append("Fiche signalétique : non renseignée.")
@@ -611,7 +642,7 @@ def _dossier_pour_l_agent(entreprise: str, exercice: str) -> str:
     ]
     if etat.obstacles:
         lignes.append("Obstacles au format DGI : " + " ; ".join(etat.obstacles))
-    if etat.etats.avertissements:
+    if not smt and etat.etats.avertissements:
         lignes.append("Avertissements de la liasse : " + " ; ".join(etat.etats.avertissements))
     return "\n".join(lignes)
 

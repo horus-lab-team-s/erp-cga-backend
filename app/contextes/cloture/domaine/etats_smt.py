@@ -36,7 +36,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-__all__ = ["EtatsSmt", "etablir_les_etats_smt"]
+__all__ = ["LIBELLES_SMT", "PREFIXES_SMT", "EtatsSmt", "etablir_les_etats_smt"]
 
 ZERO = Decimal(0)
 
@@ -60,6 +60,42 @@ LIGNES_RESULTAT = (
 )
 
 
+#: 4 décembre 2026 : le code et le libellé de chaque ligne, tels que la liasse les affiche.
+#:
+#: ⚠️ La liasse SMT (écran, PDF, empreinte de la version) se bâtissait sur un plan
+#: simplifié (`postes.py`), en valeur absolue : une perte reportée (1291) y devenait une
+#: ressource, le résultat antérieur (13) et les comptes 851 et 871 n'y avaient pas de ligne,
+#: et la DSF d'un dossier à l'IGS était refusée dès son deuxième exercice, quand le fichier
+#: officiel, lui, sortait. Elle lit désormais CE calcul, comme le Système Normal lit
+#: `etats_dgi.py` : l'écran et le fichier ne peuvent plus se contredire.
+#:
+#: Le modèle n'a pas de codes REF. Ceux du compte de résultat reprennent ses lettres
+#: (A recettes, B dépenses, D et E variations, F dotations) ; ceux du bilan sont les nôtres.
+LIBELLES_SMT: dict[str, tuple[str, str]] = {
+    "immobilisations": ("IM", "Immobilisations"),
+    "stocks": ("ST", "Stocks"),
+    "clients_et_debiteurs": ("CL", "Clients et débiteurs divers"),
+    "caisse": ("CS", "Caisse"),
+    "banque": ("BQ", "Banque (en + ou en -)"),
+    "compte_exploitant": ("CE", "Compte exploitant"),
+    "resultat": ("RE", "Résultat exercice"),
+    "emprunt": ("EM", "Emprunt"),
+    "fournisseurs_et_crediteurs": ("FO", "Fournisseurs et créditeurs divers"),
+    "recettes_ventes": ("A1", "Recettes sur ventes ou prestations de services"),
+    "autres_recettes": ("A2", "Autres recettes sur activités"),
+    "depenses_achats": ("B1", "Dépenses sur achats"),
+    "depenses_loyers": ("B2", "Dépenses sur loyers"),
+    "depenses_salaires": ("B3", "Dépenses sur salaires"),
+    "depenses_impots": ("B4", "Dépenses sur impôts et taxes"),
+    "charges_interets": ("B5", "Charge d'intérêts"),
+    "autres_depenses": ("B6", "Autres dépenses sur activités"),
+    "variation_stocks": ("D1", "Variations des stocks N/N-1 (à retrancher)"),
+    "variation_creances": ("D2", "Variations des créances N/N-1 (à retrancher)"),
+    "variation_dettes": ("E", "Variations des dettes d'exploitation N/N-1 (à ajouter)"),
+    "dotations": ("F", "Dotations amortissements"),
+}
+
+
 def _commence(compte: str, prefixes: Iterable[str]) -> bool:
     return any(compte.startswith(p) for p in prefixes)
 
@@ -78,6 +114,9 @@ class EtatsSmt:
     total_actif: Decimal
     total_passif: Decimal
     comptes_non_couverts: list[str] = field(default_factory=list)
+    #: 4 décembre 2026 : les comptes qui alimentent chaque ligne, la trace que la liasse
+    #: affiche (« d'où vient ce montant ? »), comme `EtatsDgi.comptes`.
+    comptes: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def equilibre(self) -> bool:
@@ -89,38 +128,49 @@ class EtatsSmt:
         return self.resultat_g == self.resultat_comptable
 
 
-def _bilan(soldes: dict[str, Decimal]) -> tuple[dict[str, Decimal], dict[str, Decimal], list[str]]:
+def _bilan(
+    soldes: dict[str, Decimal],
+) -> tuple[dict[str, Decimal], dict[str, Decimal], list[str], dict[str, list[str]]]:
     actif = dict.fromkeys(LIGNES_ACTIF, ZERO)
     passif = dict.fromkeys(LIGNES_PASSIF, ZERO)
     non_couverts: list[str] = []
+    sources: dict[str, list[str]] = {}
+
+    def porter(cote: dict[str, Decimal], ligne: str, compte: str, montant: Decimal) -> None:
+        cote[ligne] += montant
+        sources.setdefault(ligne, []).append(compte)
+
     for compte, solde in sorted(soldes.items()):
         if solde == 0:
             continue
         classe = compte[0]
         if classe == "2":
-            actif["immobilisations"] += solde  # 28 et 29, créditeurs, viennent en déduction
+            porter(actif, "immobilisations", compte, solde)  # 28 et 29 viennent en déduction
         elif classe == "3":
-            actif["stocks"] += solde
+            porter(actif, "stocks", compte, solde)
         elif classe == "4":
             if compte.startswith("49"):
-                actif["clients_et_debiteurs"] += solde
+                porter(actif, "clients_et_debiteurs", compte, solde)
             elif solde > 0:
-                actif["clients_et_debiteurs"] += solde
+                porter(actif, "clients_et_debiteurs", compte, solde)
             else:
-                passif["fournisseurs_et_crediteurs"] -= solde
+                porter(passif, "fournisseurs_et_crediteurs", compte, -solde)
         elif classe == "5":
             if compte.startswith("57"):
-                actif["caisse"] += solde
+                porter(actif, "caisse", compte, solde)
             else:
-                actif["banque"] += solde  # « en + ou en − »
+                porter(actif, "banque", compte, solde)  # « en + ou en − »
         elif classe == "1":
             if _commence(compte, ("16", "17")):
-                passif["emprunt"] -= solde
+                porter(passif, "emprunt", compte, -solde)
             else:
-                passif["compte_exploitant"] -= solde
+                # 4 décembre 2026 : le résultat antérieur (13) et le report à nouveau
+                # débiteur (1291) y viennent signés. Un 1291 débiteur DIMINUE le compte
+                # de l'exploitant : c'est une perte, pas une ressource.
+                porter(passif, "compte_exploitant", compte, -solde)
         elif classe not in "678":
             non_couverts.append(compte)
-    return actif, passif, non_couverts
+    return actif, passif, non_couverts, sources
 
 
 def _total(
@@ -167,10 +217,59 @@ def _stocks(soldes: dict[str, Decimal]) -> Decimal:
     return _total(soldes, ("3",), sauf=("39",))
 
 
+#: 4 décembre 2026 : (préfixes, préfixes exclus) de chaque ligne du compte de résultat,
+#: lus par le calcul ci-dessous ET par le plan affiché (`/cloture/plan-liasse`) : une
+#: seule déclaration, pour que le plan ne décrive pas autre chose que ce qui est calculé.
+#: Les variations se lisent sur les soldes d'ouverture et de clôture de ces comptes.
+_LIGNES_DE_RESULTAT: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "recettes_ventes": (("70", "41"), ()),
+    "autres_recettes": (_PRODUITS_AUTRES, ()),
+    "depenses_achats": (("60", "40"), ("603",)),
+    "depenses_loyers": (("622",), ()),
+    "depenses_salaires": (("66",), ()),
+    "depenses_impots": (("64", "89"), ()),
+    "charges_interets": (("67",), ()),
+    "autres_depenses": (_DEPENSES_AUTRES, ("622",)),
+    "variation_stocks": (("3",), ("39",)),
+    "variation_creances": (("41",), ()),
+    "variation_dettes": (("40",), ()),
+    "dotations": (_DOTATIONS, ()),
+}
+
+#: Les préfixes de chaque ligne, pour le plan affiché. Au bilan, la classe 4 va aux
+#: clients si son solde est débiteur, aux fournisseurs s'il est créditeur ; la classe 1
+#: (hors 16 et 17) au compte de l'exploitant, 13 et 1291 compris.
+PREFIXES_SMT: dict[str, tuple[str, ...]] = {
+    "immobilisations": ("2",),
+    "stocks": ("3",),
+    "clients_et_debiteurs": ("4",),
+    "caisse": ("57",),
+    "banque": ("5",),
+    "compte_exploitant": ("1",),
+    "emprunt": ("16", "17"),
+    "fournisseurs_et_crediteurs": ("4",),
+    **{ligne: prefixes for ligne, (prefixes, _) in _LIGNES_DE_RESULTAT.items()},
+}
+
+
+def _comptes_de(*soldes: dict[str, Decimal], ligne: str) -> tuple[str, ...]:
+    prefixes, sauf = _LIGNES_DE_RESULTAT[ligne]
+    return tuple(
+        sorted(
+            {
+                c
+                for s in soldes
+                for c, v in s.items()
+                if v and _commence(c, prefixes) and not _commence(c, sauf)
+            }
+        )
+    )
+
+
 def etablir_les_etats_smt(soldes: dict[str, Decimal], *, ouverture: dict[str, Decimal]) -> EtatsSmt:
     """`soldes` : par compte, débit moins crédit à la clôture (écritures validées de
     l'exercice, à-nouveaux compris). `ouverture` : les soldes d'ouverture (à-nouveaux)."""
-    actif, passif, non_couverts = _bilan(soldes)
+    actif, passif, non_couverts, sources = _bilan(soldes)
 
     resultat_comptable = -_total(soldes, ("6", "7", "8"))
     passif["resultat"] = resultat_comptable
@@ -208,6 +307,11 @@ def etablir_les_etats_smt(soldes: dict[str, Decimal], *, ouverture: dict[str, De
     resultat_g = solde - d + resultat["variation_dettes"] - resultat["dotations"]
     # La production stockée (73) n'a pas de ligne : elle est la variation des stocks
     # produits, déjà portée par « variations des stocks ».
+    comptes = {ligne: tuple(sorted(c)) for ligne, c in sources.items()}
+    for ligne in LIGNES_RESULTAT:
+        trace = _comptes_de(soldes, ouverture, ligne=ligne)
+        if trace:
+            comptes[ligne] = trace
     return EtatsSmt(
         actif=actif,
         passif=passif,
@@ -220,4 +324,5 @@ def etablir_les_etats_smt(soldes: dict[str, Decimal], *, ouverture: dict[str, De
         total_actif=sum(actif.values(), ZERO),
         total_passif=sum(passif.values(), ZERO),
         comptes_non_couverts=sorted(set(non_couverts)),
+        comptes=comptes,
     )

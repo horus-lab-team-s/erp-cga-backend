@@ -12,12 +12,16 @@ import hashlib
 from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from app.contextes.cloture.adaptateurs.entrant.routes_http import depot_dossiers
+from app.contextes.cloture.adaptateurs.entrant.routes_http import (
+    depot_dossiers,
+    regime_a_la_cloture,
+)
 from app.contextes.cloture.application.liasse import determiner_le_systeme
 from app.contextes.cloture.domaine.entites import SystemeDsf
 from app.contextes.cloture.domaine.pieces_dsf import (
@@ -80,7 +84,8 @@ def _systeme(entreprise: str, exercice: str) -> SystemeDsf:
     periode = next((e for e in dossier.exercices if e.libelle == exercice), None)
     if periode is None:
         raise HTTPException(status_code=404, detail=f"l'exercice {exercice} n'existe pas.")
-    return determiner_le_systeme(dossier.regime_au(periode.cloture))[0]
+    # 4 décembre 2026 : un régime introuvable répond 409, et non 500.
+    return determiner_le_systeme(regime_a_la_cloture(dossier, periode))[0]
 
 
 def _marques(entreprise: str, exercice: str) -> dict[int, Marque]:
@@ -307,6 +312,13 @@ class MaDsfDeLExercice(BaseModel):
     document: bool
     a_fournir: int
     pieces: list[MaPieceDsf]
+    #: 4 décembre 2026 : l'échéance de dépôt (DGE 15 mars, CIME 15 avril, CFLP 15 mai),
+    #: `None` si le centre de rattachement manque.
+    echeance: date | None = None
+    #: 4 décembre 2026 : l'IGS sous le seuil n'a pas de DSF à souscrire (CGI art. C 44).
+    #: Alors on le dit, et l'on ne demande aucune pièce.
+    dispensee: bool = False
+    motif_dispense: str | None = None
 
 
 class MaDsf(BaseModel):
@@ -352,7 +364,33 @@ def _accuse_de_la_dsf(entreprise: str, periode):
     return next((a for a in atelier().portail.tous() if a.reference_document == reference), None)
 
 
+def _dispense(dossier, periode) -> bool:
+    """Vrai si la DSF de l'exercice n'est pas due (IGS sous le seuil, CGI art. C 44).
+
+    ⚠️ 4 décembre 2026 : « Ma DSF » ne la lisait pas, et demandait ses pièces à un
+    adhérent qui n'avait rien à déposer. La règle reste celle de l'échéancier
+    (`dispense_de_dsf`, aux Obligations) : une seconde copie finirait par en différer.
+    """
+    from app.contextes.obligations.api import dispense_de_dsf
+
+    dispense = dispense_de_dsf(dossier, periode)
+    return dispense is not None and bool(
+        dispense(SimpleNamespace(code="DSF"), periode.ouverture, periode.cloture)
+    )
+
+
+_MOTIF_DE_DISPENSE = (
+    "Votre entreprise relève de l'impôt général synthétique et son chiffre d'affaires de "
+    "l'exercice est inférieur au seuil de la comptabilité obligatoire (CGI art. C 44) : "
+    "aucune DSF n'est à déposer pour cet exercice, et aucune pièce ne vous est demandée."
+)
+
+
 def _ma_dsf_de(compte: str, entreprise: str, periode) -> MaDsfDeLExercice:
+    from app.contextes.cloture.adaptateurs.entrant.routes_http import echeance_de_la_dsf
+
+    dossier = depot_dossiers().lire(entreprise)
+    echeance = echeance_de_la_dsf(dossier, periode)
     dsf = _la_deposee_ou_la_derniere(entreprise, periode.libelle)
     etat = EtatDeMaDsf.EN_PREPARATION if dsf is None else EtatDeMaDsf(dsf.etat.value)
     numero, deposee_le = (dsf.numero_accuse, dsf.deposee_le) if dsf else (None, None)
@@ -364,6 +402,22 @@ def _ma_dsf_de(compte: str, entreprise: str, periode) -> MaDsfDeLExercice:
         if accuse is not None:
             etat, numero, deposee_le = EtatDeMaDsf.DEPOSEE, accuse.numero, accuse.depose_le
     deposee = etat is EtatDeMaDsf.DEPOSEE
+    if not deposee and dsf is None and _dispense(dossier, periode):
+        # Rien n'est préparé ni déposé : la dispense se dit, sans pièce à fournir. Une
+        # version préparée malgré tout par le cabinet reste montée telle quelle.
+        return MaDsfDeLExercice(
+            exercice=periode.libelle,
+            cloture=periode.cloture,
+            etat=etat,
+            numero_accuse=None,
+            deposee_le=None,
+            document=False,
+            a_fournir=0,
+            pieces=[],
+            echeance=echeance,
+            dispensee=True,
+            motif_dispense=_MOTIF_DE_DISPENSE,
+        )
     lignes = etat_des_pieces(
         _systeme(entreprise, periode.libelle), _marques(entreprise, periode.libelle)
     )
@@ -387,6 +441,7 @@ def _ma_dsf_de(compte: str, entreprise: str, periode) -> MaDsfDeLExercice:
             )
             for x in lignes
         ],
+        echeance=echeance,
     )
 
 
@@ -437,6 +492,11 @@ def _verser_ma_piece_puis_relire(acces, entreprise, exercice, numero, contenu, n
     vue = _ma_dsf_de(acces.compte, entreprise, periode)
     if vue.etat is EtatDeMaDsf.DEPOSEE:
         raise HTTPException(status_code=409, detail="la DSF de cet exercice est déjà déposée.")
+    if vue.dispensee:
+        raise HTTPException(
+            status_code=409,
+            detail="vous êtes dispensé de DSF pour cet exercice : aucune pièce n'est attendue.",
+        )
     piece = next((p for p in vue.pieces if p.numero == numero), None)
     if piece is not None and not piece.versable and piece.etat is not EtatPiece.PRODUITE:
         raise HTTPException(

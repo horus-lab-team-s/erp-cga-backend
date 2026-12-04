@@ -14,7 +14,7 @@ bordereau de la TVA.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from app.contextes.cloture.domaine.declaration_dsf import (
@@ -132,13 +132,53 @@ def preparer_la_dsf(
     return dsf, remplacees
 
 
-def valider_la_dsf(dsf: DeclarationDSF, *, par: str, a_l_instant: datetime) -> DeclarationDSF:
+def _avantages_perdus(dsf: DeclarationDSF, *, le: date, echeance: date | None) -> bool:
+    """Vrai si la version compte les avantages du centre alors que l'échéance est passée.
+
+    ─────────────────────────────────────────────────────────────────────────
+    ⚠️ 4 DÉCEMBRE 2026 : L'ART. 119 (2) NE S'APPRÉCIAIT QU'À LA PRÉPARATION
+
+    Une version préparée avant l'échéance porte le droit ouvert (l'abattement au
+    passage, ou sur l'IGS annuel) ; validée ou déposée après, elle partait telle
+    quelle, et le Centre attestait un avantage que l'adhérent avait perdu (« sa
+    déclaration n'est pas souscrite dans les délais »).
+
+    LE CHOIX : REFUSER, ET FAIRE PRÉPARER UNE NOUVELLE VERSION. Retirer l'abattement
+    de la version figée changerait un contenu haché, validé, peut-être déjà relu par
+    le client : c'est précisément ce que le versionnage interdit. Une nouvelle
+    préparation recalcule la liasse, qui constate d'elle-même le dépassement
+    (`apprecier_le_droit`), comme pour un seuil « à valider ».
+    ─────────────────────────────────────────────────────────────────────────
+    """
+    if echeance is None or le <= echeance:
+        return False
+    droit = json.loads(dsf.contenu).get("droit_cga") or {}
+    return bool(droit.get("ouvert"))
+
+
+def valider_la_dsf(
+    dsf: DeclarationDSF,
+    *,
+    par: str,
+    a_l_instant: datetime,
+    echeance: date | None = None,
+) -> DeclarationDSF:
     """Le second regard. Refuse une version qui repose sur une valeur non validée.
 
     ⚠️ Un seuil du Système Normal ou un taux d'abattement encore « à valider » au
     référentiel peut changer le système déclaré ou l'impôt : le fiscaliste tranche
     avant que la DSF parte, pas après.
+
+    `echeance` : celle de la DSF de l'exercice. Passée, une version qui compte les
+    avantages du centre est refusée (voir `_avantages_perdus`).
     """
+    if _avantages_perdus(dsf, le=jour_a_douala(a_l_instant), echeance=echeance):
+        raise DSFNonPreparable(
+            f"{dsf.identifiant} compte les avantages du centre de gestion agréé, mais "
+            f"l'échéance de dépôt du {echeance:%d/%m/%Y} est passée : l'adhérent les perd "
+            "pour cet exercice (CGI art. 119 (2)). Préparez une nouvelle version : la "
+            "liasse sera recalculée sans l'abattement."
+        )
     liasse = json.loads(dsf.contenu)
     reserves = []
     if liasse.get("systeme_non_valide"):
@@ -176,11 +216,17 @@ def constater_le_depot_de_la_dsf(
     portail: PortailDeclaratif,
     journal: JournalAudit,
     a_l_instant: datetime,
+    echeance: date | None = None,
 ) -> tuple[DeclarationDSF, AccuseReception]:
     """Consigne l'accusé de la DGI sur la version validée ; l'obligation DSF devient déclarée.
 
     ⚠️ La date est celle de l'accusé, jamais celle de la saisie : c'est elle que
     l'administration retient pour le retard.
+
+    ⚠️ 4 décembre 2026, `echeance` : un dépôt postérieur à l'échéance n'est pas consigné
+    sur une version qui compte les avantages du centre (voir `_avantages_perdus`). Le
+    refus vient AVANT l'entrée au registre : l'accusé se consigne ensuite, le même, sur
+    la nouvelle version.
     """
     if depose_le > a_l_instant:
         raise DSFNonPreparable(
@@ -191,6 +237,14 @@ def constater_le_depot_de_la_dsf(
         raise DSFNonPreparable(
             f"dépôt daté du {depose_le:%d/%m/%Y}, avant la fin de l'exercice "
             f"({dsf.periode_fin:%d/%m/%Y}) : vérifier la date de l'accusé."
+        )
+    if _avantages_perdus(dsf, le=jour_a_douala(depose_le), echeance=echeance):
+        raise DSFNonPreparable(
+            f"dépôt du {depose_le:%d/%m/%Y}, après l'échéance du {echeance:%d/%m/%Y} : "
+            "l'adhérent perd les avantages du centre de gestion agréé pour cet exercice "
+            f"(CGI art. 119 (2)), que {dsf.identifiant} compte encore. Préparez une nouvelle "
+            "version (la liasse sera recalculée sans l'abattement), faites-la valider, puis "
+            "consignez ce même accusé sur elle."
         )
     # Le geste du domaine d'abord : une version non validée est refusée avant que
     # l'accusé n'entre au registre, d'où il ne ressortirait pas.

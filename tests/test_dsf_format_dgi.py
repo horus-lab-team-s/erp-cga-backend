@@ -134,10 +134,19 @@ class TestLaTableOfficielle:
         assert etats.actif["AM"].net == D(750_000)
         assert etats.actif["AI"].net == D(6_750_000) == etats.actif["AZ"].net
 
-    def test_un_compte_racine_ambigu_bloque(self):
+    def test_un_compte_racine_ambigu_va_a_la_ligne_dominante(self):
+        """4 décembre 2026 : il bloquait le dépôt, et le plan par défaut n'offre que 28. Il se
+        rattache désormais à l'immobilisation au brut le plus fort, et c'est dit."""
         etats = etablir_les_etats_dgi(
             {"245": D(9_000_000), "241": D(1_000_000), "28": D(-500_000), "101": D(-9_500_000)}
         )
+
+        assert "28" not in etats.comptes_non_couverts
+        assert etats.actif["AN"].amortissements == D(500_000)
+        assert any("plus importante" in a and "AN" in a for a in etats.avertissements)
+
+    def test_un_compte_racine_sans_immobilisation_reste_non_couvert(self):
+        etats = etablir_les_etats_dgi({"28": D(-500_000), "101": D(500_000)})
 
         assert "28" in etats.comptes_non_couverts
 
