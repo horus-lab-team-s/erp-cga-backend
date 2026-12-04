@@ -135,7 +135,7 @@ def _chiffrer(
     tarif = formule.tarif_au(a_la_date)
     return LigneDevis(
         service=service.code,
-        libelle=f"{service.libelle} — {formule.libelle}",
+        libelle=f"{service.libelle} · {formule.libelle}",
         montant=tarif.montant,
         periodicite=service.periodicite,
         nature=service.nature,

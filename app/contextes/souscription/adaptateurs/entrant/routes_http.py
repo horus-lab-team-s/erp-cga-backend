@@ -673,7 +673,7 @@ def engager_devis(reference: str, demande: DemandeEngagement) -> Engagement:
         souscription=souscription,
         paiement=paiement,
         message=(
-            "⚠️ MODE DÉMONSTRATION — le paiement a été validé d'office, aucun "
+            "⚠️ MODE DÉMONSTRATION : le paiement a été validé d'office, aucun "
             "argent n'a été débité. "
             + (
                 "Le lien d'activation est parti : il se lit dans la boîte aux lettres "

@@ -162,7 +162,7 @@ def engager(
         montant=paiement.montant,
         telephone=paiement.telephone,
         cle_idempotence=paiement.cle_idempotence,
-        libelle=f"{principale.libelle} — {souscription.reference}",
+        libelle=f"{principale.libelle} · {souscription.reference}",
     )
 
     if not initiation.accepte:

@@ -120,7 +120,7 @@ BATIMENT = Entreprise(
             debut=date(2023, 1, 1),
             regime=RegimeFiscal.REEL,
             motif=MotifChangement.DEPASSEMENT_SEUIL,
-            precision="CA 2022 de 62 400 000 F — notification CDI Bonabéri du 12/12/2022",
+            precision="CA 2022 de 62 400 000 F — notification du CFLP de Bonabéri du 12/12/2022",
         ),
     ],
     rattachements=[
