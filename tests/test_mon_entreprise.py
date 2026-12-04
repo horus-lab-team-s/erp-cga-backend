@@ -181,7 +181,7 @@ class TestLesRoutes:
     def test_la_fiche_dans_les_mots_de_l_adherent(self):
         fiche = _client(ADHERENT).get(FICHE).json()
         assert fiche["forme"] == "Société à responsabilité limitée"
-        assert fiche["centre"] == "Centre divisionnaire des impôts"
+        assert fiche["centre"] == "Centre de fiscalité locale et des particuliers (CFLP)"
         assert (
             fiche["regime"]["titre"] == "Régime du réel"
             and fiche["regime"]["depuis"] == "2023-01-01"

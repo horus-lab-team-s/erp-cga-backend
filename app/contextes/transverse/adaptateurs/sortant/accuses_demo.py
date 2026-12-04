@@ -129,6 +129,6 @@ ACCUSES_DEMO: list[tuple[DocumentATransmettre, AccuseReception]] = [
         # c'est une déclaration, et son accusé ne porte pas de montant.
         "DSF", date(2023, 1, 1), date(2023, 12, 31),
         "DGI-2024-DSF-009214", datetime(2024, 3, 14, 16, 20),
-        None, "Liasse fiscale complète, déposée au centre divisionnaire",
+        None, "Liasse fiscale complète, déposée au CFLP",
     ),
 ]

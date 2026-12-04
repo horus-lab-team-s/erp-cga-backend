@@ -82,7 +82,7 @@ _POLICE = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 _PIED = (
     "<strong style=\"color:#4a4458;\">CGA Broad Range Consulting Group</strong><br />"
     "Centre de gestion agréé, agrément MINFI/DGI n° 00000048<br />"
-    "Douala Akwa · Yaoundé Elig-Essono · Bafoussam<br />"
+    "Douala Akwa · Yaoundé Poste centrale (montée Zoé) · Bafoussam<br />"
     "<a href=\"https://www.cga-brcgroup.com\" style=\"color:#8c2d86;text-decoration:none;\">"
     "www.cga-brcgroup.com</a> · "
     "<a href=\"mailto:contact@cga-brcgroup.com\" style=\"color:#8c2d86;text-decoration:none;\">"
@@ -210,7 +210,7 @@ def _texte(
     lignes.append("L'équipe du cabinet\n")
     lignes.append("-- ")
     lignes.append("CGA Broad Range Consulting Group, agrément MINFI/DGI n° 00000048")
-    lignes.append("Douala Akwa · Yaoundé Elig-Essono · Bafoussam")
+    lignes.append("Douala Akwa · Yaoundé Poste centrale (montée Zoé) · Bafoussam")
     lignes.append("www.cga-brcgroup.com · contact@cga-brcgroup.com")
     return "\n".join(lignes)
 

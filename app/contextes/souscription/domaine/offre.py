@@ -284,6 +284,12 @@ class Service(BaseModel):
     #: dossier, et lui en ouvrir un donnerait accès à une comptabilité.
     ouvre_un_dossier: bool = False
 
+    #: Le jour où le cabinet a cessé de proposer ce service (4 décembre 2026 : la
+    #: domiciliation commerciale). Le catalogue du jour l'écarte à partir de cette date ;
+    #: les devis, proformas et dossiers anciens qui le citent restent lisibles, car ils
+    #: portent leur propre copie du service.
+    retire_le: date | None = None
+
     @model_validator(mode="after")
     def _une_seule_forme(self) -> Service:
         if bool(self.tarifs) == bool(self.formules):

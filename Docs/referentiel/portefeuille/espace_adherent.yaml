@@ -27,7 +27,9 @@ formes:
   PERSONNE_PHYSIQUE: "Entreprise individuelle"
 
 centres:
-  CDI: "Centre divisionnaire des impôts"
+  # 4 décembre 2026 (retours de recette) : le centre divisionnaire est remplacé par le
+  # CFLP. Le code reste CDI : il est enregistré aux dossiers et règle les dates limites.
+  CDI: "Centre de fiscalité locale et des particuliers (CFLP)"
   CIME: "Centre des impôts des moyennes entreprises"
   DGE: "Direction des grandes entreprises"
 

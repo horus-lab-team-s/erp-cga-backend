@@ -56,7 +56,7 @@ def _devis(client: TestClient) -> str:
                 "telephone": TELEPHONE,
                 "denomination": "Rappel SARL",
             },
-            "lignes": [{"service": "DOMICILIATION"}],
+            "lignes": [{"service": "FORMATION"}],
         },
     )
     assert r.status_code == 201, r.text
@@ -85,7 +85,7 @@ def test_la_demande_entre_dans_la_file_avec_la_reference_du_devis(client):
     assert reference in demande["message"]
     assert demande["nom"] == "Rappel ESSAI (Rappel SARL)"
     assert demande["courriel"] == "rappel.essai@exemple.cm"
-    assert demande["service_souhaite"] == "DOMICILIATION"
+    assert demande["service_souhaite"] == "FORMATION"
     # ⚠️ Un numéro laissé pour un devis n'est pas un accord pour WhatsApp.
     assert demande["consentement"]["accorde"] is False
 
@@ -127,7 +127,7 @@ def _devis_fixe(client: TestClient) -> str:
                 "courriel": "fixe.essai@exemple.cm",
                 "telephone": "677000445",
             },
-            "lignes": [{"service": "DOMICILIATION"}],
+            "lignes": [{"service": "FORMATION"}],
         },
     )
     assert r.status_code == 201, r.text

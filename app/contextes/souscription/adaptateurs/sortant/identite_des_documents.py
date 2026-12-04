@@ -40,7 +40,8 @@ _PAR_DEFAUT = IdentiteDesDocuments(
     pied=(
         "+237 233 424 847   ·   +237 699 902 184   ·   WhatsApp +237 699 902 184",
         "contact@cga-brcgroup.com   ·   www.cga-brcgroup.com",
-        "Douala Akwa, B.P. 7761   ·   Yaoundé Elig-Essono   ·   Bafoussam Quartier Haoussa",
+        "Douala Akwa, B.P. 7761   ·   Yaoundé Poste centrale (montée Zoé)   ·   "
+        "Bafoussam Quartier Haoussa",
         "Agrément n° 00000048/MINFI/DGI du 28 janvier 2020",
     ),
 )

@@ -92,7 +92,7 @@ CATALOGUE: list[Service] = [
         formules=[
             Formule(
                 code="LIBERATOIRE",
-                libelle="Impôt libératoire",
+                libelle="Impôt général synthétique (IGS)",
                 plancher=Decimal(0),
                 plafond=Decimal(50_000_000),
                 inclus=[
@@ -217,7 +217,7 @@ CATALOGUE: list[Service] = [
         formules=[
             Formule(
                 code="DSF_LIBERATOIRE",
-                libelle="Entreprise à l'impôt libératoire",
+                libelle="Entreprise à l'IGS",
                 plancher=Decimal(0),
                 plafond=Decimal(50_000_000),
                 inclus=["Collecte des pièces en ligne", "DSF établie et relue", "Dépôt à la DGI"],
@@ -241,6 +241,8 @@ CATALOGUE: list[Service] = [
     Service(
         code="DOMICILIATION",
         libelle="Domiciliation commerciale",
+        # 4 décembre 2026, retours de recette : le cabinet ne fait plus de domiciliation.
+        retire_le=date(2026, 12, 4),
         nature=NatureService.ANNUEL,
         periodicite=Periodicite.ANNUELLE,
         unite="FCFA pour douze mois",
@@ -304,11 +306,9 @@ class DepotServicesMemoire:
         self._services = list(services) if services is not None else list(CATALOGUE)
 
     def charger(self, a_la_date: date) -> list[Service]:
-        """⚠️ La date est acceptée et **n'écarte encore aucun service** : le
-        catalogue n'a pas de bornes d'ouverture et de fermeture, seuls ses tarifs
-        sont datés. Un service retiré de l'offre devra porter les siennes, et
-        c'est ici que le filtre s'ajoutera."""
-        return list(self._services)
+        """Les services proposés à cette date : un service retiré de l'offre
+        (`retire_le`) en sort à partir de son jour de retrait."""
+        return [s for s in self._services if s.retire_le is None or a_la_date < s.retire_le]
 
 
 class DepotTarifsFixesMemoire:

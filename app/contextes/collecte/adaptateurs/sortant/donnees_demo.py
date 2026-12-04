@@ -376,7 +376,7 @@ def _demandes() -> dict[str, DemandePiece]:
             identifiant="DP-2026-012",
             entreprise="P019876543210K",
             type_attendu=TypePiece.QUITTANCE_IMPOT,
-            motif="Quittance de l'impôt libératoire du 2e trimestre 2026",
+            motif="Quittance de l'IGS du 2e trimestre 2026",
             demandee_le=date(2026, 7, 28),
             attendue_pour=date(2026, 8, 8),
         ).satisfaire("PJ-2026-0006", date(2026, 8, 6)),
