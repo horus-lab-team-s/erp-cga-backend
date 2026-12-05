@@ -182,7 +182,7 @@ questions:
     type: TEXTE
     rang: 9
     aide: >-
-      Le code de l'arrondissement au découpage officiel (`Docs/referentiel/geographie/`), par
+      Le code de l'arrondissement au découpage officiel de l'INC, par
       exemple CM005004001 pour Douala 1er. Le département et la région s'en déduisent.
 
   - code: ville_siege
@@ -225,12 +225,9 @@ questions:
     rang: 2
     obligatoire: true
     aide: >-
-      Le nom que le client veut donner à sa société. Posé juste après la forme
-      juridique, qui reste la première question — voir le cas de recette qui le
-      garde : demander le capital avant la forme fait interrompre le
-      responsable par le client. Demandé parce que c'est
-      le premier champ du dossier de formalité, et que ce dossier s'ouvre tout
-      seul dès l'encaissement : sans ce nom, il s'ouvrirait vide ou pas du tout.
+      Le nom que le client veut donner à sa société, demandé juste après la forme
+      juridique. C'est le premier renseignement du dossier de formalités, qui
+      s'ouvre dès l'encaissement : sans ce nom, il ne peut pas être préparé.
       La disponibilité au RCCM se vérifie plus tard, à la constitution.
 
   - code: siege
