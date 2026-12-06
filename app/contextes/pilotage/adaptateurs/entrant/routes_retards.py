@@ -57,9 +57,23 @@ from app.contextes.transverse.api import (
     restreindre,
 )
 from app.infrastructure.config import configuration
-from app.partage.horloge import aujourd_hui
+from app.orchestration.ordonnanceur import Travail
+from app.partage.horloge import aujourd_hui, maintenant
 
-__all__ = ["routeur"]
+__all__ = [
+    "ACTION_RAPPEL",
+    "NOM_TRAVAIL_RAPPEL",
+    "rappeler_les_retards",
+    "routeur",
+    "travail_des_rappels_de_retard",
+]
+
+#: Compte rendu de réunion du 6 décembre 2026 (point 9) : chaque employé est rappelé de ses
+#: retards dans sa cloche, une fois par jour. Les changements qui le concernent (dossier
+#: affecté, retiré, réaffecté, accès accordé) lui étaient déjà annoncés.
+NOM_TRAVAIL_RAPPEL = "rappels-de-retard"
+ACTION_RAPPEL = "pilotage.rappel_des_retards"
+OBJET_RAPPEL = "rappel_des_retards"
 
 routeur = APIRouter(prefix="/pilotage", tags=["Pilotage · retards"])
 
@@ -206,3 +220,57 @@ def lire_les_retards(
         retards += sans_echouer(lambda: _retards_des_creations(jour), [])
     retards.sort(key=lambda r: (-r.jours_de_retard, r.denomination))
     return RetardsDuCabinet(a_la_date=jour, tout_le_cabinet=tout, retards=retards)
+
+
+def travail_des_rappels_de_retard() -> Travail:
+    return Travail(
+        nom=NOM_TRAVAIL_RAPPEL,
+        cadence=timedelta(hours=1),
+        objet=(
+            "rappelle à chaque employé, une fois par jour, les tâches en retard des dossiers "
+            "qu'il porte"
+        ),
+    )
+
+
+def rappeler_les_retards(_boite=None, a_la_date: date | None = None) -> str:
+    """Une entrée du journal par employé en retard et par jour, annoncée à lui seul.
+
+    ⚠️ Une fois par jour et par compte : la clé (compte, jour) est l'objet de l'entrée, relue
+    avant d'écrire. Le travail peut tourner toutes les heures, redémarrer ou être relancé à la
+    main sans doubler un rappel. Un dossier sans porteur n'est rappelé à personne : il figure
+    dans l'écran « Retards » de la direction, qui l'affecte.
+    """
+    jour = a_la_date or aujourd_hui()
+    boutique = atelier()
+    retards = sans_echouer(lambda: _retards_du_portefeuille(None, jour, True), [])
+    par_compte: dict[str, list[Retard]] = {}
+    noms: dict[str, str] = {}
+    for r in retards:
+        for responsable in r.responsables:
+            par_compte.setdefault(responsable.compte, []).append(r)
+            noms[responsable.compte] = responsable.nom
+    rappeles = 0
+    for compte, siens in sorted(par_compte.items()):
+        cle = f"{compte}:{jour.isoformat()}"
+        if boutique.journal.lister(objet_type=OBJET_RAPPEL, objet_id=cle):
+            continue
+        plus_ancien = max(siens, key=lambda r: r.jours_de_retard)
+        boutique.journal.ajouter(
+            horodatage=maintenant(),
+            acteur="systeme",
+            action=ACTION_RAPPEL,
+            objet_type=OBJET_RAPPEL,
+            objet_id=cle,
+            apres={
+                "compte": compte,
+                "nom": noms[compte],
+                "nombre": len(siens),
+                "dossiers": len({r.dossier for r in siens}),
+                "plus_ancien": plus_ancien.libelle,
+                "denomination": plus_ancien.denomination,
+                "jours": plus_ancien.jours_de_retard,
+            },
+        )
+        rappeles += 1
+    return f"{rappeles} rappel(s) de retard"

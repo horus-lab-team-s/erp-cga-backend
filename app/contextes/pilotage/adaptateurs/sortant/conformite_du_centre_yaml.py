@@ -17,9 +17,7 @@ def charger_les_regles_du_centre(referentiel: Path) -> ReglesDuCentre:
     if not chemin.is_file():
         return ReglesDuCentre()
     donnees = yaml.safe_load(chemin.read_text(encoding="utf-8")) or {}
-    return ReglesDuCentre.model_validate(
-        {**donnees, "source": "cabinet/conformite_du_centre.yaml"}
-    )
+    return ReglesDuCentre.model_validate({**donnees, "source": "cabinet/conformite_du_centre.yaml"})
 
 
 def raison_sociale_du_cabinet(referentiel: Path) -> tuple[str, str | None]:

@@ -1,0 +1,35 @@
+# Les secteurs d'activité du bilan semestriel (compte rendu de réunion du 6 décembre 2026,
+# point 8 : « répartir les nouveaux clients par secteur d'activité »).
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# Une POLITIQUE DU CABINET, pas une règle fiscale : valeurs de départ, à ajuster par la
+# direction. Le secteur d'un client se lit dans son activité déclarée (fiche du dossier) et
+# dans les activités de sa fiche signalétique. Le PREMIER secteur dont un mot apparaît
+# l'emporte, dans l'ordre de ce fichier ; les mots se comparent sans accents ni majuscules.
+# Un client qu'aucun mot ne classe va dans « Autres activités » : c'est le signal d'ajouter
+# un mot ici.
+# ─────────────────────────────────────────────────────────────────────────────
+
+secteurs:
+  - nom: Bâtiment et travaux publics
+    mots: [construction, batiment, btp, travaux publics, genie civil, maconnerie, quincaillerie]
+  - nom: Agriculture, élevage et pêche
+    mots: [agricole, agriculture, culture, elevage, peche, cacao, cafe, plantation, agro]
+  - nom: Santé
+    mots: [hospitali, sante, soins, clinique, pharmacie, medical, laboratoire d'analyses]
+  - nom: Restauration et hôtellerie
+    mots: [restaurant, restauration, hotel, hebergement, bar, snack, traiteur]
+  - nom: Boulangerie et transformation alimentaire
+    mots: [boulangerie, patisserie, transformation alimentaire, minoterie, agroalimentaire]
+  - nom: Transport et logistique
+    mots: [transport, logistique, transit, messagerie, taxi, fret]
+  - nom: Commerce
+    mots: [commerce, negoce, vente, distribution, detail, gros, boutique, import, export]
+  - nom: Conseil et services aux entreprises
+    mots: [conseil, gestion, assistance administrative, comptab, audit, informatique, communication, nettoyage, gardiennage]
+  - nom: Éducation et formation
+    mots: [ecole, enseignement, formation, education]
+  - nom: Industrie et artisanat
+    mots: [industrie, fabrication, artisanat, menuiserie, couture, soudure, atelier]
+  - nom: Professions libérales
+    mots: [avocat, notaire, architecte, cabinet, expert, consultant, huissier]

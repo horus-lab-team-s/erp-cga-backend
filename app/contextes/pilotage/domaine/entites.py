@@ -104,9 +104,7 @@ ACTION_ATTENDUE: dict[Composante, str] = {
         "Faire lever l'anomalie ou l'écarter avec motif — la pièce ne peut pas "
         "être comptabilisée en l'état."
     ),
-    Composante.RETARD_DECLARATIF: (
-        "Déposer sans attendre : les pénalités courent au mois entamé."
-    ),
+    Composante.RETARD_DECLARATIF: ("Déposer sans attendre : les pénalités courent au mois entamé."),
     Composante.PIECES_EN_SOUFFRANCE: "Affecter le traitement à un collaborateur.",
     Composante.DEMANDES_SANS_REPONSE: "Relancer l'adhérent.",
 }

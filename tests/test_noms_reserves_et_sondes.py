@@ -175,9 +175,7 @@ class TestLaRouteQuiOuvreUnTenant:
             json={"courriel": "s.onana@cga-brcg.cm", "mot_de_passe": MOT_DE_PASSE_DEMO},
         )
         assert session.status_code == 200, session.text
-        reponse = client.post(
-            "/acquisition/proformas/PRO-INCONNUE/reglement", json={"slug": "api"}
-        )
+        reponse = client.post("/acquisition/proformas/PRO-INCONNUE/reglement", json={"slug": "api"})
         assert reponse.status_code == 404, reponse.text
 
 
@@ -258,14 +256,15 @@ class TestLaSondeDuPilotage:
     def test_elle_se_tait_sur_le_referentiel_livre(self):
         assert sonde_du_pilotage() is None
 
-    def test_les_huit_reglages_sont_couverts(self):
-        """Le compte est écrit ici pour qu'un neuvième réglage ajouté sans sonde se voie.
+    def test_les_neuf_reglages_sont_couverts(self):
+        """Le compte est écrit ici pour qu'un dixième réglage ajouté sans sonde se voie.
 
-        Huit depuis le lot 4 (9 novembre 2026) : les paliers des alertes d'expiration."""
+        Huit depuis le lot 4 (9 novembre 2026) : les paliers des alertes d'expiration. Neuf
+        depuis le 6 décembre 2026 : les secteurs du bilan semestriel."""
         fichiers = sorted(
             p.name for p in Path(configuration().dossier_referentiel, "pilotage").glob("*.yaml")
         )
-        assert len(REGLAGES) == len(fichiers) == 8, fichiers
+        assert len(REGLAGES) == len(fichiers) == 9, fichiers
 
     def test_un_reglage_mal_forme_est_suspect_et_nomme_l_ecran(self, tmp_path, monkeypatch):
         monkeypatch.setenv("CGA_DOSSIER_REFERENTIEL", str(tmp_path))
@@ -311,9 +310,7 @@ class TestLaSondeDuReferentielElargieAuxBaremes:
             (source / "parametres.yaml").read_text(encoding="utf-8"), encoding="utf-8"
         )
 
-    def test_un_fichier_de_baremes_qui_n_en_declare_aucun_est_suspect(
-        self, referentiel_a_soi
-    ):
+    def test_un_fichier_de_baremes_qui_n_en_declare_aucun_est_suspect(self, referentiel_a_soi):
         """⚠️ Le cas qui distingue « pas de paie » de « la paie a disparu ».
 
         Le fichier est là, bien formé, et vide de barèmes. C'est le même écran que

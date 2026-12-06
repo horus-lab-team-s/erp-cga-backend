@@ -133,3 +133,41 @@ class TestLaProformaExpiree:
         assert expirees(emise + timedelta(days=jours - 1)) == []
         (retard,) = expirees(emise + timedelta(days=jours + 3))
         assert numero in retard["libelle"] and retard["jours_de_retard"] == 3
+
+
+class TestLeRappelQuotidienDesRetards:
+    """Compte rendu de réunion du 6 décembre 2026, point 9 : chaque employé est rappelé de
+    ses retards dans sa cloche, une fois par jour, et lui seul."""
+
+    def _rappeler(self, jour):
+        from app.contextes.pilotage.adaptateurs.entrant.routes_retards import rappeler_les_retards
+        from app.contextes.transverse.api import unite_de_travail
+        from app.partage.locataire import etabli
+
+        with etabli("CGA-BRCG"), unite_de_travail("CGA-BRCG"):
+            return rappeler_les_retards(a_la_date=jour)
+
+    def test_le_porteur_est_rappele_une_fois_par_jour(self, plateforme):
+        from datetime import date
+
+        client = plateforme
+        premier = self._rappeler(date(2026, 12, 31))
+        assert not premier.startswith("0 "), premier
+        # Relancé le même jour : rien ne double.
+        assert self._rappeler(date(2026, 12, 31)).startswith("0 ")
+
+        _en(client, COMPTABLE)
+        cloche = client.get("/transverse/notifications").json()["notifications"]
+        rappels = [n for n in cloche if n["action"] == "pilotage.rappel_des_retards"]
+        assert len(rappels) == 1, cloche
+        assert "tâche(s) en retard" in rappels[0]["titre"]
+        assert rappels[0]["lien"] == "/retards"
+
+    def test_personne_d_autre_ne_recoit_le_rappel_d_un_collegue(self, plateforme):
+        from datetime import date
+
+        client = plateforme
+        self._rappeler(date(2026, 12, 31))
+        _en(client, CAISSIERE)
+        cloche = client.get("/transverse/notifications").json()["notifications"]
+        assert not [n for n in cloche if n["action"] == "pilotage.rappel_des_retards"]

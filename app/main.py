@@ -328,65 +328,65 @@ def _constater_le_cloisonnement() -> DiagnosticDuRole | None:
 def _inscrire_les_sondes() -> None:
     """Chaque service déclare la sienne ; la composition les rassemble.
 
-    ─────────────────────────────────────────────────────────────────────────────
-    ⚠️ **Troisième fois que ce sens s'inverse**, après les travaux périodiques et les
-    abonnés aux événements, et pour le même motif : le registre vit dans
-    `app/registre/`, que le test d'architecture empêche d'importer aucun contexte
-    métier.
+        ─────────────────────────────────────────────────────────────────────────────
+        ⚠️ **Troisième fois que ce sens s'inverse**, après les travaux périodiques et les
+        abonnés aux événements, et pour le même motif : le registre vit dans
+        `app/registre/`, que le test d'architecture empêche d'importer aucun contexte
+        métier.
 
-    La contrainte n'est pas formelle. Un registre qui importerait chaque service pour
-    le sonder deviendrait le point par lequel tout se charge, et l'on veut
-    précisément pouvoir consulter l'état de la plateforme **quand elle va mal**.
+        La contrainte n'est pas formelle. Un registre qui importerait chaque service pour
+        le sonder deviendrait le point par lequel tout se charge, et l'on veut
+        précisément pouvoir consulter l'état de la plateforme **quand elle va mal**.
 
-QUATORZE SERVICES SUR QUATORZE, DEPUIS LE PAS 135
+    QUATORZE SERVICES SUR QUATORZE, DEPUIS LE PAS 135
 
-    ⚠️ **Cette phrase a vieilli DEUX FOIS, et elle s'en était prévenue elle-même.**
+        ⚠️ **Cette phrase a vieilli DEUX FOIS, et elle s'en était prévenue elle-même.**
 
-    Elle disait huit, puis onze. À huit, elle affirmait que la Collecte, le Pilotage
-    et les Tenants « n'ont aucune configuration propre dont l'absence les
-    empêcherait de travailler » : vrai quand elle a été écrite, faux dès que ces
-    trois services ont pris un magasin de fichiers, sept réglages et une liste de
-    noms réservés. Elle concluait alors : « un commentaire qui explique une absence
-    doit être relu le jour où l'absence cesse, et rien ne le rappelle ».
+        Elle disait huit, puis onze. À huit, elle affirmait que la Collecte, le Pilotage
+        et les Tenants « n'ont aucune configuration propre dont l'absence les
+        empêcherait de travailler » : vrai quand elle a été écrite, faux dès que ces
+        trois services ont pris un magasin de fichiers, sept réglages et une liste de
+        noms réservés. Elle concluait alors : « un commentaire qui explique une absence
+        doit être relu le jour où l'absence cesse, et rien ne le rappelle ».
 
-    C'est arrivé une seconde fois. À onze, elle affirmait ceci, qui était juste :
+        C'est arrivé une seconde fois. À onze, elle affirmait ceci, qui était juste :
 
-        « la Clôture et la Création d'entreprise n'ont aucune ressource à elles ;
-          le Social lit les barèmes, mais ils appartiennent au Référentiel, dont la
-          sonde les couvre. Leur inventer une sonde qui relirait la ressource d'un
-          autre créerait deux vérités sur une même question. »
+            « la Clôture et la Création d'entreprise n'ont aucune ressource à elles ;
+              le Social lit les barèmes, mais ils appartiennent au Référentiel, dont la
+              sonde les couvre. Leur inventer une sonde qui relirait la ressource d'un
+              autre créerait deux vérités sur une même question. »
 
-    ⚠️ **Ce qui a changé n'est pas le raisonnement, c'est ce qu'il portait.**
+        ⚠️ **Ce qui a changé n'est pas le raisonnement, c'est ce qu'il portait.**
 
-    * la **Création d'entreprise** a maintenant des ressources à elle : la checklist
-      des pièces par forme juridique, et trois codes de capital minimum qu'elle est
-      seule à demander au référentiel ;
-    * la **Clôture** ne persiste toujours rien, mais elle a un **contrat** : deux
-      codes d'abattement CGA que personne d'autre ne lit ;
-    * le **Social** n'a pas de ressource nouvelle. C'est la **question** qui est
-      nouvelle. La sonde du Référentiel demande « le fichier se charge-t-il, et
-      porte-t-il quelque chose » ; celle du Social demande « porte-t-il les onze
-      valeurs nommées sans lesquelles aucun bulletin ne sort ». Un référentiel de
-      soixante paramètres auquel manque `CNPS_PLAFOND_MENSUEL` répond oui à la
-      première et non à la seconde.
+        * la **Création d'entreprise** a maintenant des ressources à elle : la checklist
+          des pièces par forme juridique, et trois codes de capital minimum qu'elle est
+          seule à demander au référentiel ;
+        * la **Clôture** ne persiste toujours rien, mais elle a un **contrat** : deux
+          codes d'abattement CGA que personne d'autre ne lit ;
+        * le **Social** n'a pas de ressource nouvelle. C'est la **question** qui est
+          nouvelle. La sonde du Référentiel demande « le fichier se charge-t-il, et
+          porte-t-il quelque chose » ; celle du Social demande « porte-t-il les onze
+          valeurs nommées sans lesquelles aucun bulletin ne sort ». Un référentiel de
+          soixante paramètres auquel manque `CNPS_PLAFOND_MENSUEL` répond oui à la
+          première et non à la seconde.
 
-    Ce n'est donc pas deux vérités sur une question, c'est une vérité sur une
-    question que personne ne posait. Et elle compte : les trois contextes se
-    **rabattent en silence** quand le paramètre manque — un constat non bloquant
-    pour la Création, une phrase au fond d'un dossier pour la Clôture. Le bon choix
-    au guichet, et l'invisibilité totale depuis l'exploitation.
+        Ce n'est donc pas deux vérités sur une question, c'est une vérité sur une
+        question que personne ne posait. Et elle compte : les trois contextes se
+        **rabattent en silence** quand le paramètre manque — un constat non bloquant
+        pour la Création, une phrase au fond d'un dossier pour la Clôture. Le bon choix
+        au guichet, et l'invisibilité totale depuis l'exploitation.
 
-    ⚠️ Le **répertoire** des Tenants reste vérifié par le Transverse : il appartient à la
-    passerelle, et le test d'architecture a refusé qu'il en soit autrement. La sonde du
-    contexte N surveille autre chose : les noms que la plateforme se garde. Voir
-    `sonde_du_transverse` et `sonde_des_tenants`.
+        ⚠️ Le **répertoire** des Tenants reste vérifié par le Transverse : il appartient à la
+        passerelle, et le test d'architecture a refusé qu'il en soit autrement. La sonde du
+        contexte N surveille autre chose : les noms que la plateforme se garde. Voir
+        `sonde_du_transverse` et `sonde_des_tenants`.
 
-    ⚠️ **`SANS_SONDE` reste, bien qu'aucun service ne s'y trouve plus.** Il n'est
-    pas devenu inutile : il est ce que le registre répond le jour où quelqu'un
-    retire une sonde, ou l'inscrit sous un nom mal orthographié. Le distinguer de
-    `REPOND` est ce qui empêche d'affirmer la santé d'un service qu'on n'interroge
-    pas — la sonde complaisante que le pas 12 a supprimée.
-    ─────────────────────────────────────────────────────────────────────────────
+        ⚠️ **`SANS_SONDE` reste, bien qu'aucun service ne s'y trouve plus.** Il n'est
+        pas devenu inutile : il est ce que le registre répond le jour où quelqu'un
+        retire une sonde, ou l'inscrit sous un nom mal orthographié. Le distinguer de
+        `REPOND` est ce qui empêche d'affirmer la santé d'un service qu'on n'interroge
+        pas — la sonde complaisante que le pas 12 a supprimée.
+        ─────────────────────────────────────────────────────────────────────────────
     """
     from app.contextes.cloture.adaptateurs.entrant.sonde import sonde_de_la_cloture
     from app.contextes.collecte.adaptateurs.entrant.sonde import sonde_de_la_collecte
@@ -695,6 +695,14 @@ def _inscrire_les_travaux_periodiques() -> None:
     )
 
     inscrire_un_travail(travail_des_alertes_d_expiration(), alerter_des_expirations)
+    # Compte rendu du 6 décembre 2026 (point 9) : le rappel quotidien des retards à chaque
+    # employé. Après les expirations : il n'est pas à la minute.
+    from app.contextes.pilotage.adaptateurs.entrant.routes_retards import (
+        rappeler_les_retards,
+        travail_des_rappels_de_retard,
+    )
+
+    inscrire_un_travail(travail_des_rappels_de_retard(), rappeler_les_retards)
     # 9 novembre 2026 : les relances d'honoraires (réunion du 4 novembre : « leur faire
     # comprendre, à l'avance »). En dernier : elles ne sont pas à la minute, et passent
     # après la réconciliation, qui aura constaté un règlement mobile arrivé entre-temps.
@@ -845,6 +853,12 @@ def creer_application() -> FastAPI:
     )
 
     application.include_router(routeur_expirations)
+    # 6 décembre 2026 (compte rendu, point 8) : le bilan semestriel des nouveaux clients.
+    from app.contextes.pilotage.adaptateurs.entrant.routes_bilan_semestriel import (
+        routeur as routeur_bilan_semestriel,
+    )
+
+    application.include_router(routeur_bilan_semestriel)
     # 10 novembre 2026 : ce que la loi impose au Centre lui-même (CGI art. 118 et 119).
     from app.contextes.pilotage.adaptateurs.entrant.routes_conformite_du_centre import (
         routeur as routeur_conformite_du_centre,

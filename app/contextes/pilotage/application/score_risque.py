@@ -175,9 +175,7 @@ def _seuils(parametres: ServiceParametres, a_la_date: date) -> tuple[Decimal, De
     return modere, eleve
 
 
-def _valeur(
-    parametres: ServiceParametres, code: str, a_la_date: date, repli: Decimal
-) -> Decimal:
+def _valeur(parametres: ServiceParametres, code: str, a_la_date: date, repli: Decimal) -> Decimal:
     try:
         return parametres.resoudre(code, a_la_date).valeur_decimale
     except (ParametreInconnu, AucuneVersionApplicable):

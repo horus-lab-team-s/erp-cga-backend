@@ -113,6 +113,15 @@ abonnements:
     texte: "Rôle {role}, à compter du {debut}."
     lien: "/tableau-de-bord"
 
+  # Compte rendu de réunion du 6 décembre 2026 (point 9) : chaque employé est rappelé, une
+  # fois par jour, des tâches en retard des dossiers qu'il porte.
+  - action: pilotage.rappel_des_retards
+    destinataires:
+      compte: compte
+    titre: "Vous avez {nombre} tâche(s) en retard"
+    texte: "Sur {dossiers} dossier(s). La plus ancienne : {plus_ancien}, {denomination}, {jours} jour(s) de retard."
+    lien: "/retards"
+
   - action: dossier.affecte
     destinataires:
       compte: compte

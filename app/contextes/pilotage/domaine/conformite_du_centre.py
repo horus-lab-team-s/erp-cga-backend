@@ -130,9 +130,7 @@ def evaluer_la_conformite(
 ) -> ConformiteDuCentre:
     actifs = len(adherents_actifs(entreprises, jour))
     requis = professionnels_requis(actifs, regles.adherents_par_professionnel)
-    conformes = (
-        len(regles.conseils_fiscaux) >= requis and len(regles.experts_comptables) >= requis
-    )
+    conformes = len(regles.conseils_fiscaux) >= requis and len(regles.experts_comptables) >= requis
     a_faire: list[str] = []
     if not regles.conseils_fiscaux or not regles.experts_comptables:
         a_faire.append(

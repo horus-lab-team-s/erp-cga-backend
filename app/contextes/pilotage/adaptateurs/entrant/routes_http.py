@@ -74,20 +74,10 @@ from app.partage.horloge import aujourd_hui, jour_a_douala, maintenant
 routeur = APIRouter(prefix="/pilotage", tags=["Pilotage"])
 
 
-
-
 def parametres() -> ServiceParametres:
     # ⚠️ Pas 95 : le référentiel **du cabinet**, par le point de montage unique, et non plus
     # le fichier commun mémoïsé ici. Voir `service_parametres` dans `referentiel/api.py`.
     return service_parametres()
-
-
-
-
-
-
-
-
 
 
 # ── Ce que l'écran lit ───────────────────────────────────────────────────────
@@ -248,9 +238,7 @@ def _dossier_ou_404(niu: str):
 
 def _score_du_dossier(niu: str, jour: date, exercice: str) -> ScoreRisque:
     """Le score du dossier, calculé **exactement** comme au tableau de bord."""
-    observations = _observer(
-        _dossier_ou_404(niu), depot_pieces(), depot_demandes(), jour, exercice
-    )
+    observations = _observer(_dossier_ou_404(niu), depot_pieces(), depot_demandes(), jour, exercice)
     return evaluer_le_risque(observations, parametres(), jour)
 
 
@@ -289,9 +277,7 @@ def _journaliser_la_decision(acces: Acces, action: str, decision: DecisionDeDire
     )
 
 
-@routeur.get(
-    "/dossiers/{niu}/risque", summary="La vue risque d'un dossier : le score expliqué"
-)
+@routeur.get("/dossiers/{niu}/risque", summary="La vue risque d'un dossier : le score expliqué")
 def lire_la_vue_risque(
     acces: AccesRequis,
     niu: str,
@@ -341,12 +327,8 @@ def lire_les_decisions(acces: AccesRequis, niu: str) -> list[DecisionLue]:
     return _decisions_lues(niu, aujourd_hui())
 
 
-@routeur.post(
-    "/dossiers/{niu}/decisions", summary="Décider une mesure sur un dossier à risque"
-)
-def decider_une_mesure(
-    acces: AccesRequis, niu: str, demande: DemandeDeMesure
-) -> DecisionLue:
+@routeur.post("/dossiers/{niu}/decisions", summary="Décider une mesure sur un dossier à risque")
+def decider_une_mesure(acces: AccesRequis, niu: str, demande: DemandeDeMesure) -> DecisionLue:
     """Décide une mesure du catalogue devant le score **recalculé à l'instant**.
 
     ⚠️ Le score n'est pas pris de l'écran : une vue risque restée ouverte depuis la veille
@@ -506,9 +488,7 @@ def _observer(
 
     retards = tuple(
         f"{instance.code_obligation} {instance.periode_debut:%m/%Y}"
-        for instance in sans_echouer(
-            lambda: echeancier_du_dossier(dossier, exercice, jour), []
-        )
+        for instance in sans_echouer(lambda: echeancier_du_dossier(dossier, exercice, jour), [])
         if instance.en_retard(jour)
     )
 
@@ -524,10 +504,6 @@ def _observer(
 
 #: Le catalogue des types d'obligation. En mémoire, comme dans le contexte F :
 #: ce sont des définitions, pas des données de dossier.
-
-
-
-
 
 
 __all__ = ["routeur"]
