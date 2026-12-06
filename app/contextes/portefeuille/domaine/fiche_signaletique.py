@@ -110,6 +110,10 @@ class FicheSignaletique(BaseModel):
     etats_approuves_en_ag: bool | None = None
     banque: str | None = Field(default=None, max_length=120)
     numero_de_compte: str | None = Field(default=None, max_length=60)
+    #: Compte rendu de réunion du 6 décembre 2026 (point 6) : toutes les entreprises n'ont
+    #: pas de compte bancaire. Coché, la banque et le numéro de compte ne sont plus exigés,
+    #: et le rapprochement bancaire est sans objet pour ce dossier.
+    sans_compte_bancaire: bool = False
 
     # ── Fiche R2 : identification et activités ──
     #: Code pays du siège (note 36 du modèle) : 09 pour le Cameroun.
@@ -134,7 +138,12 @@ class FicheSignaletique(BaseModel):
 
     def manquants(self) -> list[str]:
         """Ce qui manque encore pour établir la DSF, dans les mots du client."""
-        absents = [libelle for champ, libelle in _EXIGES if not getattr(self, champ)]
+        bancaires = {"banque", "numero_de_compte"}
+        absents = [
+            libelle
+            for champ, libelle in _EXIGES
+            if not getattr(self, champ) and not (self.sans_compte_bancaire and champ in bancaires)
+        ]
         if not self.activites:
             absents.append("au moins une activité, avec son code NACAM")
         return absents

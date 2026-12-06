@@ -425,9 +425,7 @@ def _etat_des_tarifs(a_la_date: date) -> EtatDesTarifs:
         "l'a fixé et quand."
     ),
 )
-def lire_tarifs(
-    acces: AccesRequis, a_la_date: date = Query(...)
-) -> EtatDesTarifs:
+def lire_tarifs(acces: AccesRequis, a_la_date: date = Query(...)) -> EtatDesTarifs:
     exiger(acces, Permission.FIXER_LES_TARIFS)
     return _etat_des_tarifs(a_la_date)
 
@@ -676,13 +674,11 @@ def engager_devis(reference: str, demande: DemandeEngagement) -> Engagement:
             "⚠️ MODE DÉMONSTRATION : le paiement a été validé d'office, aucun "
             "argent n'a été débité. "
             + (
-                "Le lien d'activation est parti : il se lit dans la boîte aux lettres "
-                "de recette."
+                "Le lien d'activation est parti : il se lit dans la boîte aux lettres de recette."
                 if souscription.activee_le is not None
                 # Pas 83 : une prestation qui ouvre un dossier attend la vérification
                 # d'identité du cabinet ; ne pas annoncer un lien qui n'est pas parti.
-                else "L'accès au dossier s'ouvrira après vérification de l'identité par "
-                "le cabinet."
+                else "L'accès au dossier s'ouvrira après vérification de l'identité par le cabinet."
             )
         )
         if valide_d_office
@@ -802,6 +798,23 @@ def lister_a_activer(acces: AccesRequis) -> list[Souscription]:
     return comptoir().souscriptions.a_activer()
 
 
+@routeur.get(
+    "/toutes",
+    summary="Toutes les souscriptions reçues en ligne, la plus récente d'abord",
+    description=(
+        "Compte rendu de réunion du 6 décembre 2026 (point 1) : la direction ne voyait que "
+        "les souscriptions **payées et à ouvrir**. Une souscription en attente de paiement "
+        "n'apparaissait nulle part, et une souscription validée disparaissait de l'écran. "
+        "Cette liste les montre toutes, avec leur état, pour que rien ne se perde.\n\n"
+        "Lisible par la direction (`LIRE_PILOTAGE`) et l'administration (`GERER_COMPTES`)."
+    ),
+)
+def lister_toutes(acces: AccesRequis, limite: int = 200) -> list[Souscription]:
+    if not acces.detient(Permission.GERER_COMPTES):
+        exiger(acces, Permission.LIRE_PILOTAGE)
+    return comptoir().souscriptions.lister()[: max(1, min(limite, 1000))]
+
+
 class DemandeActivation(BaseModel):
     """Comment le cabinet a vérifié que le payeur est l'entreprise (pas 83)."""
 
@@ -822,7 +835,11 @@ class DemandeActivation(BaseModel):
     responses={409: {"description": "L'accès n'a pas pu être ouvert — le motif est rendu"}},
 )
 def rattraper(acces: AccesRequis, reference: str, demande: DemandeActivation) -> Souscription:
-    exiger(acces, Permission.GERER_COMPTES)
+    # Compte rendu du 6 décembre 2026 (point 1) : la direction valide elle aussi les
+    # souscriptions, avant leur entrée au portefeuille. `LIRE_PILOTAGE` n'appartient qu'à
+    # elle ; la vérification d'identité reste exigée et nomme son auteur au journal.
+    if not acces.detient(Permission.GERER_COMPTES):
+        exiger(acces, Permission.LIRE_PILOTAGE)
     boutique = comptoir()
     try:
         return activer_souscription(
@@ -989,9 +1006,7 @@ def lister_relances_abonnement(
 ) -> list[RappelEcheance]:
     exiger(acces, Permission.RELANCER_ADHERENT)
     boutique = comptoir()
-    return relances_du_jour(
-        boutique.souscriptions.lister(), boutique.paiements, a_la_date
-    )
+    return relances_du_jour(boutique.souscriptions.lister(), boutique.paiements, a_la_date)
 
 
 @routeur.get(
@@ -1012,6 +1027,4 @@ def lister_services_a_suspendre(
 ) -> list[ServiceASuspendre]:
     exiger(acces, Permission.LIRE_PILOTAGE)
     boutique = comptoir()
-    return services_a_suspendre(
-        boutique.souscriptions.lister(), boutique.paiements, a_la_date
-    )
+    return services_a_suspendre(boutique.souscriptions.lister(), boutique.paiements, a_la_date)

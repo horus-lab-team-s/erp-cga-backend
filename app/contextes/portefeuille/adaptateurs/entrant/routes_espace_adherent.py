@@ -291,6 +291,7 @@ class SaisieDeLaFiche(BaseModel):
     etats_approuves_en_ag: bool | None = None
     banque: str | None = Field(default=None, max_length=120)
     numero_de_compte: str | None = Field(default=None, max_length=60)
+    sans_compte_bancaire: bool = False
     etablissements_au_cameroun: int | None = Field(default=None, ge=0)
     etablissements_hors_cameroun: int | None = Field(default=None, ge=0)
     premiere_annee_au_cameroun: int | None = Field(default=None, ge=1900, le=2100)

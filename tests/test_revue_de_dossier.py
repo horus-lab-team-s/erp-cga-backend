@@ -30,6 +30,7 @@ from app.contextes.comptabilite.adaptateurs.sortant.depots_revues import (
 from app.contextes.comptabilite.api import vider_les_ecritures_en_memoire
 from app.contextes.comptabilite.application.revue import (
     points_de_controle,
+    points_de_la_periode,
     remarquer,
     transmettre_un_mois,
 )
@@ -398,6 +399,28 @@ class TestLesPointsDeControle:
         ).conforme
         assert point([_rapprochement("BQ", date(2026, 7, 31), StatutRapprochement.VALIDE)]).conforme
 
+    def test_sans_compte_bancaire_le_rapprochement_est_sans_objet(self):
+        """Compte rendu du 6 décembre 2026 (point 6) : l'entreprise sans banque ne doit pas
+        voir sa clôture bloquée par un rapprochement qu'elle ne peut pas faire."""
+        banque = _ecriture(1, 10, 500, compte="521", journal="BQ")
+        revue = _transmettre(DepotRevuesMemoire(), [banque])
+        points = {
+            p.code: p
+            for p in points_de_la_periode(
+                revue.du,
+                revue.au,
+                [banque],
+                {"BQ": "521"},
+                [],
+                transmise=True,
+                sans_compte_bancaire=True,
+            )
+        }
+        assert points["RAPPROCHEMENT"].conforme
+        assert "pas de compte bancaire" in points["RAPPROCHEMENT"].detail
+        # Les autres points restent calculés.
+        assert len(points) == len(points_de_controle(revue, [banque], {"BQ": "521"}, []))
+
     def test_les_autres_points(self):
         ecritures = [_ecriture(1, 3, 100), _ecriture(3, 4, 100)]  # le numéro 2 manque
         revue = _transmettre(DepotRevuesMemoire(), ecritures)
@@ -462,10 +485,7 @@ def cloture_sans_point_bloquant(monkeypatch):
     )
 
     informatifs = ReglagesDeLaClotureMensuelle(
-        points={
-            code.value: {"bloquant": code is CodePoint.BROUILLONS}
-            for code in CodePoint
-        }
+        points={code.value: {"bloquant": code is CodePoint.BROUILLONS} for code in CodePoint}
     )
     monkeypatch.setattr(routes_cloture_mensuelle, "_reglages", lambda: informatifs)
 

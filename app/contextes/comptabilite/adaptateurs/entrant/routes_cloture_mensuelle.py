@@ -132,6 +132,18 @@ def _ecarts_en_suspens(entreprise: str) -> list[EcartEnSuspens]:
     ]
 
 
+def _sans_compte_bancaire(entreprise: str) -> bool:
+    """La fiche signalétique dit-elle que l'entreprise n'a pas de compte bancaire ?
+    Un dossier introuvable ou sans fiche garde le contrôle habituel."""
+    try:
+        from app.contextes.portefeuille.api import depot_entreprises
+
+        fiche = depot_entreprises().lire(entreprise).fiche_dsf
+    except Exception:  # noqa: BLE001 — le contrôle bancaire reste la règle par défaut
+        return False
+    return bool(fiche and fiche.sans_compte_bancaire)
+
+
 def points_de_cloture_du_mois(
     entreprise: str, du: date, au: date, exercice: str
 ) -> tuple[list[PointDeCloture], ChiffresDuMois, ReglagesDeLaClotureMensuelle]:
@@ -155,6 +167,7 @@ def points_de_cloture_du_mois(
             banques,
             depot_des_rapprochements().du_dossier(entreprise),
             transmise=False,
+            sans_compte_bancaire=_sans_compte_bancaire(entreprise),
         ),
         ecritures_de_l_exercice=ecritures,
         pieces=pieces,
