@@ -121,11 +121,11 @@ class TestLaValeurCommuneReprend:
         assert _tva(date(2027, 2, 1), [_decision(fin_d_effet=date(2027, 1, 1))]) == 19.25
 
     def test_une_validation_retiree_redevient_a_valider(self):
-        [version] = [p for p in parametres_communs() if p.code == "DSF_DELAI_JOURS_APRES_CLOTURE"][
+        [version] = [p for p in parametres_communs() if p.code == "CFCE_DELAI_ANNONCE_JOURS"][
             0
         ].versions
         validation = _decision(
-            code="DSF_DELAI_JOURS_APRES_CLOTURE",
+            code="CFCE_DELAI_ANNONCE_JOURS",
             sorte=SorteDeDecision.VALIDATION,
             applicable_du=version.applicable_du,
             valeur=None,
@@ -133,7 +133,7 @@ class TestLaValeurCommuneReprend:
         )
         resolu = lambda decisions: ServiceParametres(  # noqa: E731
             appliquer_la_surcouche(parametres_communs(), decisions)
-        ).resoudre("DSF_DELAI_JOURS_APRES_CLOTURE", date(2026, 9, 15))
+        ).resoudre("CFCE_DELAI_ANNONCE_JOURS", date(2026, 9, 15))
         assert resolu([validation]).statut.value == "VALIDE"
         assert (
             resolu([validation.model_copy(update={"fin_d_effet": date(2026, 9, 15)})]).statut.value

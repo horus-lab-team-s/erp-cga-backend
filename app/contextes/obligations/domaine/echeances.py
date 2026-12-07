@@ -5,10 +5,10 @@ LA RÈGLE QUI COMMANDE TOUT CE MODULE
 
 **Une date limite se calcule, elle ne se stocke pas.**
 
-Le 15 mars n'est pas une constante : c'est le résultat de « clôture + 75 jours »
-appliqué à un exercice civil. Pour un exercice clos au 30 juin, l'échéance tombe
-en septembre. Et le dépôt est par ailleurs **échelonné selon le centre de
-rattachement** — un dossier à la DGE et un dossier au CDI n'ont pas la même date.
+Une échéance dépend de la période, de l'exercice et du **centre de rattachement** :
+un dossier à la DGE et un dossier au CDI n'ont pas la même date. Pour la DSF, le
+CGI 2026 (art. 18 et C 44 (3)) fixe une date par centre — 15 mars, 15 avril,
+15 mai de l'année qui suit la clôture — et non un délai en jours.
 
 Stocker des dates figées dans une table est la faute de conception la plus
 courante d'un module d'échéancier. Elle ne se voit pas tant que tous les adhérents
@@ -92,8 +92,8 @@ class TypeObligation(BaseModel):
     #: Vient du référentiel : `TVA_JOUR_LIMITE_DEPOT`, `CNPS_JOUR_LIMITE_PAIEMENT`.
     jour_limite: int | None = Field(default=None, ge=1, le=31)
 
-    #: Délai après la clôture, pour les obligations rattachées à l'exercice.
-    #: Vient du référentiel : `DSF_DELAI_JOURS_APRES_CLOTURE`.
+    #: Délai après la clôture, pour une obligation rattachée à l'exercice qui ne
+    #: porte pas de date par centre. (La DSF n'en a plus : voir `date_civile_par_centre`.)
     delai_jours_apres_cloture: int | None = Field(default=None, ge=0)
 
     #: Jour et mois fixes, pour les obligations rattachées à l'année civile.
@@ -165,10 +165,10 @@ class TypeObligation(BaseModel):
                     "Sans lui, aucune échéance ne peut être calculée."
                 )
         elif self.periodicite is Periodicite.ANNUELLE_EXERCICE:
-            if self.delai_jours_apres_cloture is None:
+            if self.delai_jours_apres_cloture is None and not self.date_civile_par_centre:
                 raise ValueError(
-                    f"{self.code} : une obligation rattachée à l'exercice doit porter son "
-                    "délai après clôture. Le 15 mars n'est pas une constante."
+                    f"{self.code} : une obligation rattachée à l'exercice doit porter ses "
+                    "dates par centre ou son délai après clôture."
                 )
         elif self.periodicite is Periodicite.ANNUELLE_CIVILE:
             if self.jour_civil is None or self.mois_civil is None:
@@ -254,6 +254,12 @@ def calculer_echeance(
         if civile is not None:
             mois, jour = civile
             return _jour_valide(cloture_exercice.year + 1, mois, jour)
+        sans_delai = type_obligation.delai_jours_apres_cloture is None
+        if type_obligation.date_civile_par_centre or sans_delai:
+            # ⚠️ Pas de repli inventé : une date fausse serait pire qu'une erreur.
+            raise ValueError(
+                f"{type_obligation.code} : aucune échéance connue pour le centre {centre}."
+            )
         base = cloture_exercice + timedelta(days=type_obligation.delai_jours_apres_cloture or 0)
 
     elif type_obligation.periodicite is Periodicite.ANNUELLE_CIVILE:

@@ -62,10 +62,9 @@ COMPTABLE = "l.fotso@cga-brcg.cm"
 ADHERENT = "jp.nkoa@batimentplus.cm"
 ADMINISTRATEUR = "s.onana@cga-brcg.cm"
 LE = datetime(2026, 9, 15, 10, 0)
-#: La DSF, livrée « à valider » dans le référentiel commun depuis le 18 août 2026.
-VALIDER_LE_DELAI_DSF = (
-    "/transverse/referentiel/parametres/DSF_DELAI_JOURS_APRES_CLOTURE"
-    "/versions/2019-01-01/validation"
+#: Le délai d'annonce au CFCE, livré « à valider » dans le référentiel commun.
+VALIDER_LE_DELAI_CFCE = (
+    "/transverse/referentiel/parametres/CFCE_DELAI_ANNONCE_JOURS/versions/2020-01-01/validation"
 )
 FONDEMENT = {
     "texte": "Loi de finances 2027, article 7",
@@ -218,16 +217,16 @@ class TestLaSurcouche:
         assert _resoudre(parametres, "TVA_TAUX_GENERAL", date(2027, 6, 1)).valeur == 19.25
 
     def test_valider_une_version_livree_a_valider(self):
-        [version] = [v for v in _parametre("DSF_DELAI_JOURS_APRES_CLOTURE").versions]
+        [version] = [v for v in _parametre("CFCE_DELAI_ANNONCE_JOURS").versions]
         decision = _decision(
-            code="DSF_DELAI_JOURS_APRES_CLOTURE",
+            code="CFCE_DELAI_ANNONCE_JOURS",
             sorte=SorteDeDecision.VALIDATION,
             applicable_du=version.applicable_du,
             valeur=None,
             fondement=None,
         )
         parametres = appliquer_la_surcouche(parametres_communs(), [decision])
-        resolu = _resoudre(parametres, "DSF_DELAI_JOURS_APRES_CLOTURE", date(2026, 9, 15))
+        resolu = _resoudre(parametres, "CFCE_DELAI_ANNONCE_JOURS", date(2026, 9, 15))
         assert resolu.statut.value == "VALIDE" and resolu.valide_par == "Aïcha BOUBA"
 
     def test_une_decision_dont_la_version_a_disparu_est_sans_objet(self):
@@ -455,19 +454,19 @@ class TestCeQuiEstRefuse:
 class TestUneVersionLivreeAValider:
     def test_le_reviseur_valide_une_valeur_legale_livree_a_valider(self):
         reviseur = _client(REVISEUR)
-        adresse = VALIDER_LE_DELAI_DSF
-        motif = {"motif": "Confronté au CGI, article 18, délai confirmé."}
+        adresse = VALIDER_LE_DELAI_CFCE
+        motif = {"motif": "Confronté au texte du CFCE, délai confirmé."}
         validee = reviseur.post(adresse, json=motif)
         assert validee.status_code == 200, validee.text
         resolu = reviseur.get(
-            "/referentiel/parametres/DSF_DELAI_JOURS_APRES_CLOTURE",
+            "/referentiel/parametres/CFCE_DELAI_ANNONCE_JOURS",
             params={"a_la_date": "2026-09-15"},
         ).json()
         assert resolu["statut"] == "VALIDE" and resolu["valide_par"] == "Aïcha BOUBA"
         assert reviseur.post(adresse, json=motif).status_code == 409
 
     def test_la_direction_ne_valide_pas_une_valeur_legale(self):
-        adresse = VALIDER_LE_DELAI_DSF
+        adresse = VALIDER_LE_DELAI_CFCE
         assert (
             _client(DIRECTION)
             .post(adresse, json={"motif": "Arrêté en comité de direction."})

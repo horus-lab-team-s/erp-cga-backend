@@ -9,17 +9,12 @@ aucune autorité à des valeurs qui n'en ont pas encore.
 
 Trois inconnues sont matérialisées plutôt que masquées :
 
-* **L'échelonnement par centre** — `decalage_par_centre` est vide. La note du
-  paramètre `DSF_DELAI_JOURS_APRES_CLOTURE` réclame « un paramètre par centre, pas
-  une constante » ; le champ existe, les valeurs manquent. Un dictionnaire vide
-  produit une échéance identique pour tous les centres, ce qui est faux mais
-  **visible** — une valeur inventée serait fausse et invisible.
-
-* **Le délai de la DSF** — 75 jours au référentiel, mais 31 décembre + 75 jours
-  donne le 16 mars alors que la note annonce le 15. Soit la note contient une
-  coquille, soit le décompte commence le lendemain de la clôture, soit le 15 mars
-  est une **date civile fixe** et la formule ne vaut que pour les exercices
-  décalés. La troisième hypothèse changerait la modélisation.
+* **L'échéance de la DSF** — tranchée par le texte (7 décembre 2026). Le CGI 2026
+  (art. 18 (1) et C 44 (3)) fixe des DATES selon le centre : 15 mars (DGE), 15 avril
+  (CIME et centres spécialisés), 15 mai (centres de fiscalité locale). L'ancien
+  « 75 jours après clôture » donnait le 16 mars ; il est retiré du référentiel et
+  du catalogue, sans repli : un centre absent de la table est une erreur, pas un
+  cas qu'on comble par une valeur inventée.
 
 * **Le guichet des retenues sur salaires** — porté au catalogue depuis le pas 59.
   La CNPS se dépose au guichet CNPS ; les retenues IRPP sont rattachées à la DGI
@@ -117,12 +112,8 @@ CATALOGUE_OBLIGATIONS: list[TypeObligation] = [
         portail=Portail.DGI_TELEDECLARATION,
         libelle="Déclaration statistique et fiscale",
         periodicite=Periodicite.ANNUELLE_EXERCICE,
-        delai_jours_apres_cloture=75,
-        # Vide, et c'est délibéré — voir l'en-tête du module.
-        decalage_par_centre={},
-        # 15 octobre 2026 : CGI 2026, art. 18 (déclaration des résultats « présentée
-        # conformément au système comptable OHADA ») et art. C 44 (3) pour l'IGS. Les
-        # 75 jours restent pour un centre que la table ne connaîtrait pas.
+        # CGI 2026, art. 18 (1) et art. C 44 (3) pour l'IGS : des dates, pas un délai.
+        # Plus de « 75 jours » de repli depuis le 7 décembre 2026 (voir l'en-tête).
         date_civile_par_centre={
             CentreRattachement.DGE: (3, 15),
             CentreRattachement.CIME: (4, 15),

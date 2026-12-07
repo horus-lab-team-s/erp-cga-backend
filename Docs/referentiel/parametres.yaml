@@ -412,33 +412,13 @@ parametres:
           texte: Déclaration DIPE mensuelle, paiement au plus tard le 15 du mois suivant
           source: Document de cadrage § 2.3
 
-  - code: DSF_DELAI_JOURS_APRES_CLOTURE
-    libelle: >-
-      Délai en jours après la clôture de l'exercice pour le dépôt de la Déclaration
-      Statistique et Fiscale
-    categorie: ECHEANCE
-    unite: JOURS
-    nature: LOI
-    versions:
-      - valeur: 75
-        applicable_du: 2019-01-01
-        applicable_au: null
-        statut: A_VALIDER
-        fondement:
-          texte: >-
-            15 mars pour un exercice clos au 31 décembre, soit 75 jours après clôture
-          source: Document de cadrage § 2.3
-        note: >-
-            ⚠️ LE MODÈLE EST FAUX, PAS SEULEMENT LA VALEUR. La date limite de dépôt de
-            la DSF est confirmée au 15 mars pour un exercice clos le 31 décembre. Or
-            le texte fixe une DATE, quand ce paramètre exprime un DÉLAI : 31 décembre
-            + 75 jours tombe le 16 mars en année ordinaire et le 15 mars en année
-            bissextile. Un jour d'écart, une année sur quatre, du bon côté par hasard.
-            `EcheanceReglementaire` porte déjà `jour_civil` et `mois_civil` : c'est
-            par là que la DSF doit passer, et ce paramètre doit disparaître plutôt
-            qu'être corrigé à 74. S'y ajoute l'échelonnement par centre — CDI, CIME,
-            DGE — dont les valeurs restent à obtenir. Maintenu A_VALIDER pour cette
-            raison.
+  # 7 décembre 2026 : `DSF_DELAI_JOURS_APRES_CLOTURE` (75 jours) est retiré. Le CGI
+  # 2026 (art. 18 (1) et C 44 (3)) fixe la DSF à des DATES selon le centre — 15 mars
+  # (DGE), 15 avril (CIME et centres spécialisés), 15 mai (centres de fiscalité
+  # locale) —, pas à un délai. Ces dates sont portées par l'obligation DSF du
+  # catalogue (`date_civile_par_centre`), et le délai de 75 jours n'était plus lu.
+  # Voir `Docs/referentiel-preuves-cgi-2026.md`, paramètre n° 4.
+
   # ── Pénalités ──────────────────────────────────────────────────────────────
 
   - code: PENALITE_RETARD_TAUX_FIXE
