@@ -202,12 +202,7 @@ def dossiers_sans_comptable(
     réviseur) voient tout et ne portent rien, `PorteurDeDossiers` le dit déjà.
     ─────────────────────────────────────────────────────────────────────────────
     """
-    tenus = {
-        niu
-        for porteur in porteurs
-        if porteur.role == "COMPTABLE"
-        for niu in porteur.dossiers
-    }
+    tenus = {niu for porteur in porteurs if porteur.role == "COMPTABLE" for niu in porteur.dossiers}
     # ⚠️ L'ordre suit celui des dossiers, non un tri par gravité : l'écran décide
     # de ce qu'il met en avant, et un tri ici le lui imposerait.
     return [

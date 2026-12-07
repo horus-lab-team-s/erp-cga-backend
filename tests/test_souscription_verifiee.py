@@ -227,3 +227,38 @@ class TestLeContratDuCasDUsage:
     def test_une_verification_vide_est_refusee(self, champs):
         with pytest.raises(ValidationError):
             VerificationDIdentite(**champs)
+
+
+class TestLaDirectionSuitEtValide:
+    """Compte rendu de réunion du 6 décembre 2026, point 1 : la direction ne voyait ni
+    les souscriptions en attente de paiement ni celles déjà validées, et ne pouvait pas
+    valider elle-même."""
+
+    def test_toutes_les_souscriptions_sont_listees_quel_que_soit_leur_etat(
+        self, client: TestClient
+    ):
+        reference = _payer_au_niu_d_autrui(client)
+        _cabinet("s.onana@cga-brcg.cm").post(
+            f"/souscription/souscriptions/{reference}/activation",
+            json={"verification": VERIFICATION},
+        )
+        toutes = _cabinet("b.mballa@cga-brcg.cm").get("/souscription/toutes")
+        assert toutes.status_code == 200, toutes.text
+        etats = {s["reference"]: s["etat"] for s in toutes.json()}
+        # Validée, elle ne disparaît plus de la vue de la direction.
+        assert etats[reference] == "ACTIVEE"
+        assert _cabinet("s.onana@cga-brcg.cm").get("/souscription/toutes").status_code == 200
+        assert _cabinet("l.fotso@cga-brcg.cm").get("/souscription/toutes").status_code == 403
+
+    def test_la_direction_valide_apres_verification(self, client: TestClient):
+        reference = _payer_au_niu_d_autrui(client)
+        reponse = _cabinet("b.mballa@cga-brcg.cm").post(
+            f"/souscription/souscriptions/{reference}/activation",
+            json={"verification": VERIFICATION},
+        )
+        assert reponse.status_code == 200, reponse.text
+        assert reponse.json()["etat"] == "ACTIVEE"
+        from app.contextes.souscription.adaptateurs.entrant.routes_http import comptoir
+
+        activations = [e for e in comptoir().journal.lister() if e.action == "souscription.activee"]
+        assert activations, "la validation par la direction doit être journalisée"

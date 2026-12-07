@@ -33,14 +33,20 @@ from app.contextes.cloture.domaine.entites import (
     SensPoste,
     SystemeDsf,
 )
-from app.contextes.cloture.domaine.postes import poste_du_compte, postes_du_systeme
-from app.contextes.comptabilite.api import SoldeCompte
-from app.contextes.referentiel.api import (
-    AucuneVersionApplicable,
-    ParametreInconnu,
-    ServiceParametres,
-    StatutValidation,
+from app.contextes.cloture.domaine.etats_dgi import (
+    ACTIF,
+    COMPTE_DE_RESULTAT,
+    PASSIF,
+    etablir_les_etats_dgi,
 )
+from app.contextes.cloture.domaine.etats_smt import (
+    LIBELLES_SMT,
+    LIGNES_ACTIF,
+    LIGNES_PASSIF,
+    LIGNES_RESULTAT,
+    etablir_les_etats_smt,
+)
+from app.contextes.comptabilite.api import SoldeCompte
 
 __all__ = [
     "EtatsFinanciers",
@@ -104,32 +110,31 @@ class EtatsFinanciers:
         return all(c.satisfait for c in self.controles)
 
 
-def determiner_le_systeme(
-    chiffre_affaires: Decimal, parametres: ServiceParametres, a_la_date
-) -> tuple[SystemeDsf, bool]:
-    """Le système de présentation, constaté et jamais choisi.
+def determiner_le_systeme(regime: str) -> tuple[SystemeDsf, bool]:
+    """Le système de présentation de la DSF, constaté sur le RÉGIME FISCAL du dossier.
 
-    Rend le système **et** un drapeau disant si le seuil employé est validé.
+    ─────────────────────────────────────────────────────────────────────────
+    ⚠️ 15 OCTOBRE 2026 : AU CAMEROUN, C'EST LE RÉGIME QUI DÉCIDE, PAS UN SEUIL
 
-    ⚠️ Le seuil du référentiel est unique là où le texte OHADA en module trois
-    selon l'activité — négoce, artisanat, services. La valeur retenue est la plus
-    élevée des trois, ce qui classe **en Système Normal** une entité de services
-    proche du seuil que le texte admettrait au SMT. Le sur-classement est le sens
-    d'erreur le moins dommageable — une liasse plus détaillée que nécessaire est
-    acceptée, l'inverse est rejeté — mais il est signalé plutôt que subi.
+    Le décret n° 2019/262 du 28 mai 2019 (art. 5 et 6, reproduit au CGI 2026) :
+    le Système Normal pour le régime du réel ; le Système Minimal de Trésorerie
+    pour l'ancien régime simplifié. Celui-ci est supprimé (CGI art. 93 ter) : ce
+    sont les contribuables à l'IGS tenus à une comptabilité (CGI art. C 44, dès
+    10 M FCFA) qui la tiennent au SMT.
 
-    Un seuil absent du référentiel rend le Système Normal : c'est le régime de
-    droit commun, et le retenir par défaut ne fait courir aucun risque de rejet.
+    La plateforme comparait le chiffre d'affaires au seuil de l'AUDCIF (art. 13),
+    unique puis par activité : une règle OHADA générale, que le décret camerounais
+    remplace. Le seuil, c'est le RÉGIME qui l'a déjà appliqué (art. 93 quater).
+
+    Rend le système et un drapeau de réserve : un régime inconnu donne le Système
+    Normal (le droit commun, que le portail accepte toujours) et se signale.
+    ─────────────────────────────────────────────────────────────────────────
     """
-    try:
-        resolu = parametres.resoudre("SEUIL_SYSTEME_NORMAL", a_la_date)
-    except (ParametreInconnu, AucuneVersionApplicable):
-        return SystemeDsf.NORMAL, True
-    # ⚠️ La borne du référentiel, et non un `>=` écrit ici : le texte réserve le
-    # système minimal à qui « reste sous » le seuil, et c'est le référentiel qui le
-    # dit. Un seuil sans borne lève plutôt que de classer au hasard.
-    systeme = SystemeDsf.NORMAL if resolu.atteint(chiffre_affaires) else SystemeDsf.MINIMAL
-    return systeme, resolu.statut is not StatutValidation.VALIDE
+    if regime == "REEL":
+        return SystemeDsf.NORMAL, False
+    if regime == "IGS":
+        return SystemeDsf.MINIMAL, False
+    return SystemeDsf.NORMAL, True
 
 
 def assembler_les_etats(
@@ -137,58 +142,34 @@ def assembler_les_etats(
     systeme: SystemeDsf,
     *,
     systeme_non_valide: bool = False,
+    ouverture: dict[str, Decimal] | None = None,
 ) -> EtatsFinanciers:
-    """Ventile la balance dans les postes, puis contrôle les états.
+    """Ventile la balance dans les lignes du modèle officiel, puis contrôle les états.
 
     ─────────────────────────────────────────────────────────────────────────
-    LES MONTANTS SONT PORTÉS EN VALEUR ABSOLUE, LE SENS ÉTANT DANS LE POSTE
+    ⚠️ 4 DÉCEMBRE 2026 : LES DEUX SYSTÈMES LISENT LE CALCUL DU FICHIER DÉPOSÉ
 
-    Un actif négatif n'a pas de sens à la lecture d'un bilan : un compte
-    fournisseur créditeur n'est pas « un actif de −2 millions », c'est « une
-    dette de 2 millions ». Le poste porte le côté, la ligne porte le montant.
+    Le Système Normal lit `etats_dgi.py` depuis le 15 octobre. Le Système Minimal
+    (IGS) lisait encore un plan simplifié, montants en valeur absolue : une perte
+    reportée (1291 débiteur) y comptait comme une ressource, le résultat antérieur
+    (13) et les comptes 851 et 871 n'avaient pas de ligne, et la préparation de la
+    DSF était refusée (409) alors que le fichier SMT, lui, sortait. Il lit désormais
+    `etats_smt.py` : l'écran, le PDF, l'empreinte et le fichier viennent d'un seul
+    calcul. Les montants sont SIGNÉS comme sur le modèle (banque « en + ou en - »).
 
-    L'exception est voulue et documentée : les amortissements (AZ) sont un poste
-    d'actif à solde créditeur, et leur montant reste **négatif** parce qu'ils
-    viennent en diminution de l'actif brut. Les mettre en valeur absolue
-    doublerait l'actif immobilisé.
+    `ouverture` : les soldes des à-nouveaux de l'exercice, dont le SMT tire ses
+    variations (stocks, créances, dettes). Absent, l'exercice n'a pas d'à-nouveau
+    (premier exercice) ; le Système Normal ne le lit pas.
     ─────────────────────────────────────────────────────────────────────────
     """
-    par_poste: dict[str, list[tuple[str, Decimal]]] = {}
-    non_couverts: list[str] = []
-
-    for solde in soldes:
-        montant = solde.solde
-        if montant == 0:
-            # Un compte soldé n'alimente aucun poste. L'inclure ferait apparaître
-            # des lignes à zéro qui n'apprennent rien et allongent l'état.
-            continue
-        poste = poste_du_compte(solde.compte, systeme, solde_debiteur=montant > 0)
-        if poste is None:
-            non_couverts.append(solde.compte)
-            continue
-        par_poste.setdefault(poste.code, []).append((solde.compte, montant))
-
-    ordre = {p.code: rang for rang, p in enumerate(postes_du_systeme(systeme))}
-    definitions = {p.code: p for p in postes_du_systeme(systeme)}
-
-    lignes: list[LigneLiasse] = []
-    for code, contributions in sorted(par_poste.items(), key=lambda e: ordre[e[0]]):
-        poste = definitions[code]
-        brut = sum((m for _, m in contributions), Decimal(0))
-        lignes.append(
-            LigneLiasse(
-                poste=code,
-                libelle=poste.libelle,
-                sens=poste.sens,
-                montant=_presenter(code, brut),
-                comptes=tuple(sorted(c for c, _ in contributions)),
-            )
-        )
-
+    if systeme is SystemeDsf.NORMAL:
+        lignes, non_couverts = _lignes_officielles(soldes)
+    else:
+        lignes, non_couverts = _lignes_smt(soldes, ouverture or {})
     etats = EtatsFinanciers(
         systeme=systeme,
-        lignes=tuple(lignes),
-        comptes_non_couverts=tuple(sorted(set(non_couverts))),
+        lignes=lignes,
+        comptes_non_couverts=non_couverts,
         controles=(),
         systeme_non_valide=systeme_non_valide,
     )
@@ -201,15 +182,87 @@ def assembler_les_etats(
     )
 
 
-#: Le seul poste dont le montant reste signé — voir `assembler_les_etats`.
-_POSTE_SOUSTRACTIF = "AZ"
+#: Le sens de chaque ligne du compte de résultat SMT dans la liasse. G = C - D + E - F :
+#: les recettes (A) et la variation des dettes (E) s'ajoutent, le reste se retranche. Les
+#: produits moins les charges de la liasse donnent ainsi G, le résultat du modèle.
+_SENS_DU_RESULTAT_SMT = {
+    "recettes_ventes": SensPoste.PRODUIT,
+    "autres_recettes": SensPoste.PRODUIT,
+    "variation_dettes": SensPoste.PRODUIT,
+}
 
 
-def _presenter(code: str, brut: Decimal) -> Decimal:
-    if code == _POSTE_SOUSTRACTIF:
-        # Solde créditeur d'un compte 28x : négatif, et il doit le rester.
-        return brut
-    return abs(brut)
+def _lignes_smt(
+    soldes: list[SoldeCompte], ouverture: dict[str, Decimal]
+) -> tuple[tuple[LigneLiasse, ...], tuple[str, ...]]:
+    """Le Système Minimal de trésorerie, lu sur `etablir_les_etats_smt` (4 décembre 2026).
+
+    Même convention que `_lignes_officielles` : le résultat de l'exercice n'est pas une
+    ligne du passif, il se déduit du bilan, et c'est ce que le contrôle de concordance
+    compare au résultat du compte de résultat (G). Le contrôle de la liasse vaut donc
+    celui du fichier (« G retombe sur le résultat comptable »).
+    """
+    etats = etablir_les_etats_smt({s.compte: s.solde for s in soldes}, ouverture=ouverture)
+    lignes: list[LigneLiasse] = []
+
+    def ajouter(cle: str, sens: SensPoste, montant: Decimal) -> None:
+        comptes = etats.comptes.get(cle, ())
+        if montant == 0 and not comptes:
+            return
+        code, libelle = LIBELLES_SMT[cle]
+        lignes.append(
+            LigneLiasse(poste=code, libelle=libelle, sens=sens, montant=montant, comptes=comptes)
+        )
+
+    for cle in LIGNES_ACTIF:
+        ajouter(cle, SensPoste.ACTIF, etats.actif[cle])
+    for cle in LIGNES_PASSIF:
+        if cle != "resultat":
+            ajouter(cle, SensPoste.PASSIF, etats.passif[cle])
+    for cle in LIGNES_RESULTAT:
+        ajouter(cle, _SENS_DU_RESULTAT_SMT.get(cle, SensPoste.CHARGE), etats.resultat[cle])
+    return tuple(lignes), tuple(etats.comptes_non_couverts)
+
+
+def _lignes_officielles(
+    soldes: list[SoldeCompte],
+) -> tuple[tuple[LigneLiasse, ...], tuple[str, ...]]:
+    """Le Système Normal aux codes REF officiels du modèle DGI (15 octobre 2026).
+
+    ⚠️ La liasse portait des codes qui ressemblaient aux codes officiels sans en avoir
+    le sens (AI pour les incorporelles, AZ pour les amortissements…). Elle lit
+    désormais la table officielle (`etats_dgi.py`), la même que le fichier déposé :
+    l'écran, le PDF et le fichier DGI disent la même chose, ligne pour ligne.
+
+    Les lignes sont celles de DÉTAIL, montants signés comme sur le modèle (l'actif
+    net d'amortissements, l'apporteur non appelé en négatif). Le résultat de
+    l'exercice (CJ) n'y figure pas : il se déduit du bilan, et c'est ce que le
+    contrôle de concordance compare au compte de résultat.
+    """
+    etats = etablir_les_etats_dgi({s.compte: s.solde for s in soldes})
+    lignes: list[LigneLiasse] = []
+
+    def ajouter(code: str, libelle: str, sens: SensPoste, montant: Decimal) -> None:
+        if montant == 0 and code not in etats.comptes:
+            return
+        lignes.append(
+            LigneLiasse(
+                poste=code,
+                libelle=libelle,
+                sens=sens,
+                montant=montant,
+                comptes=etats.comptes.get(code, ()),
+            )
+        )
+
+    for code, libelle, _ in ACTIF:
+        ajouter(code, libelle, SensPoste.ACTIF, etats.actif[code].net)
+    for code, libelle, _ in PASSIF:
+        ajouter(code, libelle, SensPoste.PASSIF, etats.passif[code])
+    for code, libelle, _, nature in COMPTE_DE_RESULTAT:
+        sens = SensPoste.CHARGE if nature == "C" else SensPoste.PRODUIT
+        ajouter(code, libelle, sens, etats.resultat[code])
+    return tuple(lignes), tuple(sorted(set(etats.comptes_non_couverts)))
 
 
 def _controler(etats: EtatsFinanciers, soldes: list[SoldeCompte]) -> tuple[ControleCoherence, ...]:
@@ -253,6 +306,14 @@ def _controler(etats: EtatsFinanciers, soldes: list[SoldeCompte]) -> tuple[Contr
                 f"Compte de résultat : {etats.resultat_comptable}. "
                 f"Bilan : {etats.resultat_par_le_bilan}. Un écart signale "
                 "généralement un compte non couvert par le plan de correspondance."
+                + (
+                    # 4 décembre 2026 : au SMT, la cause la plus fréquente est autre (voir
+                    # `etats_smt.py`), et le comptable doit la lire ici, pas la deviner.
+                    " Au Système minimal, c'est aussi une écriture de stock qui ne passe "
+                    "pas par 603 ou 73."
+                    if etats.systeme is SystemeDsf.MINIMAL
+                    else ""
+                )
             ),
         )
     )

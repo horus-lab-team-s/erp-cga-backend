@@ -55,7 +55,7 @@ def _souscription(**remplace) -> Souscription:
             niu=NIU,
         ),
         service="ADHESION",
-        libelle="Suivi comptable — Impôt libératoire",
+        libelle="Suivi comptable — Impôt général synthétique (IGS)",
         nature=NatureService.ABONNEMENT,
         periodicite=Periodicite.MENSUELLE,
         montant=Decimal(12_500),

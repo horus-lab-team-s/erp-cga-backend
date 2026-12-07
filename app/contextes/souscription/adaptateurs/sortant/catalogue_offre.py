@@ -57,6 +57,12 @@ from app.contextes.souscription.domaine.offre import (
 )
 from app.contextes.souscription.domaine.ports import DepotTarifsFixes
 
+#: Ce que lit le visiteur tant que la direction n'a pas arrêté le prix de la DSF seule.
+_PRIX_DSF_A_ARRETER = (
+    "Prix en cours d'arrêt par le cabinet : il vous confirme le montant avant tout "
+    "règlement."
+)
+
 __all__ = [
     "CATALOGUE",
     "CatalogueArrete",
@@ -86,7 +92,7 @@ CATALOGUE: list[Service] = [
         formules=[
             Formule(
                 code="LIBERATOIRE",
-                libelle="Impôt libératoire",
+                libelle="Impôt général synthétique (IGS)",
                 plancher=Decimal(0),
                 plafond=Decimal(50_000_000),
                 inclus=[
@@ -186,9 +192,57 @@ CATALOGUE: list[Service] = [
             Tarif(montant=Decimal(60_000), du=_DEPUIS_2026),
         ],
     ),
+    # ─────────────────────────────────────────────────────────────────────────
+    # 19 octobre 2026 (point 24) : la DSF achetée en ligne, par qui n'est pas adhérent.
+    #
+    # ⚠️ SANS MONTANT, ET C'EST VOULU. Le cabinet n'a jamais arrêté le prix d'une DSF
+    # seule ; l'écrire ici serait inventer un tarif. Le service paraît donc « à fixer »
+    # dans « Tarifs de l'offre », et ne se vend en ligne qu'une fois que la direction a
+    # saisi son prix (`appliquer_les_fixations`), tranche par tranche.
+    #
+    # Payée, la commande se présente dans la file « à ouvrir » des missions, où le
+    # juriste ouvre la DSF ciblée sur le NIU et l'exercice du client.
+    # ─────────────────────────────────────────────────────────────────────────
+    Service(
+        code="DSF",
+        libelle="Déclaration statistique et fiscale (DSF) de l'exercice",
+        nature=NatureService.PONCTUEL,
+        periodicite=Periodicite.UNIQUE,
+        unite="FCFA pour un exercice",
+        resume=(
+            "Votre DSF établie par le cabinet à partir de vos pièces, relue par un "
+            "second, puis déposée sur le portail de la DGI."
+        ),
+        ouvre_un_dossier=False,
+        formules=[
+            Formule(
+                code="DSF_LIBERATOIRE",
+                libelle="Entreprise à l'IGS",
+                plancher=Decimal(0),
+                plafond=Decimal(50_000_000),
+                inclus=["Collecte des pièces en ligne", "DSF établie et relue", "Dépôt à la DGI"],
+                tarifs=[Tarif(montant=None, du=_DEPUIS_2026, motif=_PRIX_DSF_A_ARRETER)],
+            ),
+            Formule(
+                code="DSF_REEL_SIMPLIFIE",
+                libelle="Entreprise au réel simplifié",
+                plancher=Decimal(50_000_000),
+                plafond=Decimal(100_000_000),
+                inclus=[
+                    "Collecte des pièces en ligne",
+                    "États financiers et liasse",
+                    "DSF établie et relue",
+                    "Dépôt à la DGI",
+                ],
+                tarifs=[Tarif(montant=None, du=_DEPUIS_2026, motif=_PRIX_DSF_A_ARRETER)],
+            ),
+        ],
+    ),
     Service(
         code="DOMICILIATION",
         libelle="Domiciliation commerciale",
+        # 4 décembre 2026, retours de recette : le cabinet ne fait plus de domiciliation.
+        retire_le=date(2026, 12, 4),
         nature=NatureService.ANNUEL,
         periodicite=Periodicite.ANNUELLE,
         unite="FCFA pour douze mois",
@@ -252,11 +306,9 @@ class DepotServicesMemoire:
         self._services = list(services) if services is not None else list(CATALOGUE)
 
     def charger(self, a_la_date: date) -> list[Service]:
-        """⚠️ La date est acceptée et **n'écarte encore aucun service** : le
-        catalogue n'a pas de bornes d'ouverture et de fermeture, seuls ses tarifs
-        sont datés. Un service retiré de l'offre devra porter les siennes, et
-        c'est ici que le filtre s'ajoutera."""
-        return list(self._services)
+        """Les services proposés à cette date : un service retiré de l'offre
+        (`retire_le`) en sort à partir de son jour de retrait."""
+        return [s for s in self._services if s.retire_le is None or a_la_date < s.retire_le]
 
 
 class DepotTarifsFixesMemoire:

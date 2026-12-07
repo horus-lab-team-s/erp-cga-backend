@@ -97,11 +97,22 @@ class TestLeTourHorsRequete:
             "relais",
             "reconciliation-des-paiements",
             "relance",
+            # 18 octobre 2026 : la lecture au dépôt, après la relance. Elle appelle le réseau,
+            # mais ne lit rien tant que le cabinet ne l'a pas activée.
+            "lecture-au-depot",
             "reprise-des-dossiers",
             "veille-des-dossiers",
             # Pas 115 : les rappels d'échéance des adhérents, en dernier. Un rappel à J-7 n'est pas
             # à la minute, et il ne doit retarder ni l'ouverture d'un tenant payé ni une relance.
             "rappels-d-echeance",
+            # 9 novembre 2026 : le rappel de la veille des rendez-vous de création, après.
+            "rappel-des-rendez-vous",
+            # Lot 4 (9 novembre 2026) : les alertes d'expiration.
+            "alertes-d-expiration",
+            # 6 décembre 2026 (compte rendu, point 9) : le rappel quotidien des retards.
+            "rappels-de-retard",
+            # 9 novembre 2026 : les relances d'honoraires, en dernier.
+            "relances-des-honoraires",
         ]
 
     def test_le_passage_survit_au_tour_suivant(self, en_base, moteur_test):
@@ -109,9 +120,7 @@ class TestLeTourHorsRequete:
         _tour()
         with moteur_test.connect() as connexion:
             lignes = list(
-                connexion.execute(
-                    text("SELECT * FROM passage_ordonnance ORDER BY travail")
-                )
+                connexion.execute(text("SELECT * FROM passage_ordonnance ORDER BY travail"))
             )
         # ⚠️ Trié par **nom** en SQL, et non par ordre d'exécution : « relais »,
         # « relance », « reprise-des-dossiers », « veille-des-dossiers ». Que les
@@ -120,10 +129,15 @@ class TestLeTourHorsRequete:
         # ⚠️ Trié par **nom** en SQL, et non par ordre d'exécution : le cas
         # précédent garde l'ordre d'exécution, celui-ci garde la persistance.
         assert [ligne.travail for ligne in lignes] == [
+            "alertes-d-expiration",
+            "lecture-au-depot",
+            "rappel-des-rendez-vous",
             "rappels-d-echeance",
+            "rappels-de-retard",
             "reconciliation-des-paiements",
             "relais",
             "relance",
+            "relances-des-honoraires",
             "reprise-des-dossiers",
             "veille-des-dossiers",
         ]
@@ -153,9 +167,7 @@ class TestLeTourHorsRequete:
 
 
 class TestLExclusionAuNiveauDuTour:
-    def test_une_instance_qui_n_a_pas_le_verrou_ne_fait_rien_et_le_dit(
-        self, en_base, moteur_test
-    ):
+    def test_une_instance_qui_n_a_pas_le_verrou_ne_fait_rien_et_le_dit(self, en_base, moteur_test):
         """`execute=False` n'est pas une erreur : c'est le fonctionnement voulu.
 
         L'appelant doit pouvoir le distinguer d'un tour qui n'avait rien à faire,
@@ -264,9 +276,7 @@ class TestLeDepotDesPassages:
         instant = maintenant()
         depot.enregistrer(Passage(travail="essai", termine_le=instant))
         session.flush()
-        depot.enregistrer(
-            Passage(travail="essai", termine_le=instant + timedelta(seconds=5))
-        )
+        depot.enregistrer(Passage(travail="essai", termine_le=instant + timedelta(seconds=5)))
         session.flush()
 
         assert len(depot.tous()) == 1
@@ -356,9 +366,7 @@ class TestUnPaiementOuvreVraimentUnTenant:
             lignes = list(
                 connexion.execute(text("SELECT slug, statut, etape_atteinte FROM tenant"))
             )
-        assert [(ligne.slug, ligne.statut) for ligne in lignes] == [
-            ("station-bonaberi", "ACTIF")
-        ]
+        assert [(ligne.slug, ligne.statut) for ligne in lignes] == [("station-bonaberi", "ACTIF")]
         assert lignes[0].etape_atteinte == "PRET"
 
     def test_la_saga_va_jusqu_au_bout(self, en_base, moteur_test):
@@ -373,9 +381,7 @@ class TestUnPaiementOuvreVraimentUnTenant:
         _tour()
 
         with moteur_test.connect() as connexion:
-            ligne = connexion.execute(
-                text("SELECT etat, donnees FROM execution_saga")
-            ).one()
+            ligne = connexion.execute(text("SELECT etat, donnees FROM execution_saga")).one()
         assert ligne.etat == "TERMINEE"
         assert len(ligne.donnees["franchies"]) == 7
 

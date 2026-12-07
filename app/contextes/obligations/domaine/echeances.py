@@ -5,10 +5,10 @@ LA RÈGLE QUI COMMANDE TOUT CE MODULE
 
 **Une date limite se calcule, elle ne se stocke pas.**
 
-Le 15 mars n'est pas une constante : c'est le résultat de « clôture + 75 jours »
-appliqué à un exercice civil. Pour un exercice clos au 30 juin, l'échéance tombe
-en septembre. Et le dépôt est par ailleurs **échelonné selon le centre de
-rattachement** — un dossier à la DGE et un dossier au CDI n'ont pas la même date.
+Une échéance dépend de la période, de l'exercice et du **centre de rattachement** :
+un dossier à la DGE et un dossier au CDI n'ont pas la même date. Pour la DSF, le
+CGI 2026 (art. 18 et C 44 (3)) fixe une date par centre — 15 mars, 15 avril,
+15 mai de l'année qui suit la clôture — et non un délai en jours.
 
 Stocker des dates figées dans une table est la faute de conception la plus
 courante d'un module d'échéancier. Elle ne se voit pas tant que tous les adhérents
@@ -92,8 +92,8 @@ class TypeObligation(BaseModel):
     #: Vient du référentiel : `TVA_JOUR_LIMITE_DEPOT`, `CNPS_JOUR_LIMITE_PAIEMENT`.
     jour_limite: int | None = Field(default=None, ge=1, le=31)
 
-    #: Délai après la clôture, pour les obligations rattachées à l'exercice.
-    #: Vient du référentiel : `DSF_DELAI_JOURS_APRES_CLOTURE`.
+    #: Délai après la clôture, pour une obligation rattachée à l'exercice qui ne
+    #: porte pas de date par centre. (La DSF n'en a plus : voir `date_civile_par_centre`.)
     delai_jours_apres_cloture: int | None = Field(default=None, ge=0)
 
     #: Jour et mois fixes, pour les obligations rattachées à l'année civile.
@@ -109,6 +109,21 @@ class TypeObligation(BaseModel):
     #: constante ». C'est ici que cela se matérialise — les valeurs, elles,
     #: restent à obtenir du fiscaliste.
     decalage_par_centre: dict[CentreRattachement, int] = Field(default_factory=dict)
+
+    #: ⚠️ 15 OCTOBRE 2026 : LA DATE CIVILE PAR CENTRE, FIXÉE PAR LE CGI. Pour une
+    #: obligation rattachée à l'exercice, le (mois, jour) de l'année qui suit la
+    #: clôture, selon le centre du dossier. Le CGI 2026 (art. 18 et C 44 (3)) fixe la
+    #: DSF au 15 mars (DGE), au 15 avril (CIME et centres spécialisés) et au 15 mai
+    #: (centres de fiscalité locale) : la question que `decalage_par_centre` attendait
+    #: est tranchée par le texte, et ce n'est pas un décalage, c'est une date.
+    date_civile_par_centre: dict[CentreRattachement, tuple[int, int]] = Field(
+        default_factory=dict
+    )
+
+    #: Pour une obligation annuelle civile : due l'année QUI SUIT celle qu'elle couvre
+    #: (la déclaration annuelle de l'IGS, au 15 mars pour l'année écoulée, CGI art.
+    #: C 41), et non pendant l'année, comme la patente payée d'avance.
+    l_annee_suivante: bool = False
 
     #: À qui l'obligation s'applique. `None` = à tous les régimes.
     regimes_concernes: list[RegimeFiscal] | None = None
@@ -150,10 +165,10 @@ class TypeObligation(BaseModel):
                     "Sans lui, aucune échéance ne peut être calculée."
                 )
         elif self.periodicite is Periodicite.ANNUELLE_EXERCICE:
-            if self.delai_jours_apres_cloture is None:
+            if self.delai_jours_apres_cloture is None and not self.date_civile_par_centre:
                 raise ValueError(
-                    f"{self.code} : une obligation rattachée à l'exercice doit porter son "
-                    "délai après clôture. Le 15 mars n'est pas une constante."
+                    f"{self.code} : une obligation rattachée à l'exercice doit porter ses "
+                    "dates par centre ou son délai après clôture."
                 )
         elif self.periodicite is Periodicite.ANNUELLE_CIVILE:
             if self.jour_civil is None or self.mois_civil is None:
@@ -235,11 +250,21 @@ def calculer_echeance(
                 "de l'exercice, qui doit être fournie. C'est précisément pourquoi la date "
                 "ne peut pas être une constante."
             )
+        civile = type_obligation.date_civile_par_centre.get(centre)
+        if civile is not None:
+            mois, jour = civile
+            return _jour_valide(cloture_exercice.year + 1, mois, jour)
+        sans_delai = type_obligation.delai_jours_apres_cloture is None
+        if type_obligation.date_civile_par_centre or sans_delai:
+            # ⚠️ Pas de repli inventé : une date fausse serait pire qu'une erreur.
+            raise ValueError(
+                f"{type_obligation.code} : aucune échéance connue pour le centre {centre}."
+            )
         base = cloture_exercice + timedelta(days=type_obligation.delai_jours_apres_cloture or 0)
 
     elif type_obligation.periodicite is Periodicite.ANNUELLE_CIVILE:
         base = _jour_valide(
-            fin_de_periode.year,
+            fin_de_periode.year + (1 if type_obligation.l_annee_suivante else 0),
             type_obligation.mois_civil or 1,
             type_obligation.jour_civil or 1,
         )

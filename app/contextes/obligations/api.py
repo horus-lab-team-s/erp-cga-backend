@@ -72,6 +72,7 @@ __all__ = [
     # Échéances et pénalités
     "calculer_echeance",
     "calculer_penalite",
+    "dispense_de_dsf",
     "mois_de_retard",
     # Échéancier et relances
     "JALONS_RELANCE",
@@ -82,3 +83,19 @@ __all__ = [
     # La déclaration de TVA — le troisième maillon de la chaîne
     "etablir_declaration_tva",
 ]
+
+
+def dispense_de_dsf(dossier, exercice):
+    """La dispense de DSF de l'IGS sous le seuil (CGI art. C 44), telle que l'échéancier
+    l'applique. Voir `routes_http.dispense_de_dsf`.
+
+    4 décembre 2026 : exposée ici pour « Ma DSF » (Clôture), qui demandait ses pièces à
+    un adhérent dispensé. L'import est différé : la route importe cette surface, et un
+    import en tête ferait une boucle.
+    """
+    from app.contextes.obligations.adaptateurs.entrant.routes_http import (
+        dispense_de_dsf as dispense,
+    )
+
+    return dispense(dossier, exercice)
+

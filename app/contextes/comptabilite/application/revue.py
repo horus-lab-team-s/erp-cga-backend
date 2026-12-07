@@ -38,10 +38,10 @@ from app.contextes.comptabilite.domaine.revue import (
     StatutRevue,
     echantillonner,
 )
+from app.partage.horloge import jour_a_douala
 
 __all__ = [
     "PointDeControle",
-    "RevueIntrouvable",
     "du_mois",
     "exiger_une_cloture_sans_point_bloquant",
     "points_de_controle",
@@ -49,10 +49,6 @@ __all__ = [
     "remarquer",
     "transmettre_un_mois",
 ]
-
-
-class RevueIntrouvable(LookupError):
-    """Aucune revue de ce nom sur ce dossier. Rendue en 404."""
 
 
 def du_mois(ecritures: list[EcritureComptable], du: date, au: date) -> list[EcritureComptable]:
@@ -82,7 +78,7 @@ def transmettre_un_mois(
     """
     if du > au:
         raise RevueRefusee("la période commence après sa fin.")
-    if au >= le.date():
+    if au >= jour_a_douala(le):
         # ⚠️ Pas 107 : transmettre verrouille. Verrouiller un mois qui n'est pas fini
         # interdirait d'y saisir les opérations des jours qui restent.
         raise RevueRefusee(
@@ -222,6 +218,7 @@ def points_de_la_periode(
     rapprochements: list[RapprochementBancaire],
     *,
     transmise: bool,
+    sans_compte_bancaire: bool = False,
 ) -> list[PointDeControle]:
     """Les quatre points sur une période, **avant ou après** sa transmission (pas 107).
 
@@ -285,12 +282,22 @@ def points_de_la_periode(
         code
         for code in mouvementes
         if not any(
-            r.journal == code
-            and r.statut is StatutRapprochement.VALIDE
-            and r.du <= au <= r.au
+            r.journal == code and r.statut is StatutRapprochement.VALIDE and r.du <= au <= r.au
             for r in rapprochements
         )
     ]
+    if sans_compte_bancaire:
+        # Compte rendu du 6 décembre 2026 (point 6) : l'entreprise a déclaré n'avoir aucun
+        # compte bancaire. Le rapprochement est sans objet et ne bloque pas la clôture.
+        points.append(
+            PointDeControle(
+                code="RAPPROCHEMENT",
+                libelle="Comptes de banque rapprochés à la fin du mois",
+                conforme=True,
+                detail="sans objet : l'entreprise n'a pas de compte bancaire",
+            )
+        )
+        return points
     points.append(
         PointDeControle(
             code="RAPPROCHEMENT",

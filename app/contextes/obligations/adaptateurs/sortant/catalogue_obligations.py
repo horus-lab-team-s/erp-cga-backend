@@ -9,17 +9,12 @@ aucune autorité à des valeurs qui n'en ont pas encore.
 
 Trois inconnues sont matérialisées plutôt que masquées :
 
-* **L'échelonnement par centre** — `decalage_par_centre` est vide. La note du
-  paramètre `DSF_DELAI_JOURS_APRES_CLOTURE` réclame « un paramètre par centre, pas
-  une constante » ; le champ existe, les valeurs manquent. Un dictionnaire vide
-  produit une échéance identique pour tous les centres, ce qui est faux mais
-  **visible** — une valeur inventée serait fausse et invisible.
-
-* **Le délai de la DSF** — 75 jours au référentiel, mais 31 décembre + 75 jours
-  donne le 16 mars alors que la note annonce le 15. Soit la note contient une
-  coquille, soit le décompte commence le lendemain de la clôture, soit le 15 mars
-  est une **date civile fixe** et la formule ne vaut que pour les exercices
-  décalés. La troisième hypothèse changerait la modélisation.
+* **L'échéance de la DSF** — tranchée par le texte (7 décembre 2026). Le CGI 2026
+  (art. 18 (1) et C 44 (3)) fixe des DATES selon le centre : 15 mars (DGE), 15 avril
+  (CIME et centres spécialisés), 15 mai (centres de fiscalité locale). L'ancien
+  « 75 jours après clôture » donnait le 16 mars ; il est retiré du référentiel et
+  du catalogue, sans repli : un centre absent de la table est une erreur, pas un
+  cas qu'on comble par une valeur inventée.
 
 * **Le guichet des retenues sur salaires** — porté au catalogue depuis le pas 59.
   La CNPS se dépose au guichet CNPS ; les retenues IRPP sont rattachées à la DGI
@@ -43,7 +38,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.contextes.obligations.domaine.echeances import Periodicite, TypeObligation
-from app.contextes.portefeuille.contrats import RegimeFiscal
+from app.contextes.portefeuille.contrats import CentreRattachement, RegimeFiscal
 from app.contextes.transverse.contrats import Portail
 
 __all__ = ["CATALOGUE_OBLIGATIONS", "DepotTypesObligationMemoire"]
@@ -100,14 +95,30 @@ CATALOGUE_OBLIGATIONS: list[TypeObligation] = [
         jour_limite=15,
         regimes_concernes=[RegimeFiscal.IGS],
     ),
+    # 15 octobre 2026 : CGI art. C 41 (1), la déclaration détaillée des revenus de
+    # l'année écoulée, au plus tard le 15 mars, distincte des versements trimestriels.
+    TypeObligation(
+        code="IGS_DECLARATION_ANNUELLE",
+        portail=Portail.DGI_TELEDECLARATION,
+        libelle="Impôt général synthétique, déclaration annuelle des revenus",
+        periodicite=Periodicite.ANNUELLE_CIVILE,
+        jour_civil=15,
+        mois_civil=3,
+        l_annee_suivante=True,
+        regimes_concernes=[RegimeFiscal.IGS],
+    ),
     TypeObligation(
         code="DSF",
         portail=Portail.DGI_TELEDECLARATION,
         libelle="Déclaration statistique et fiscale",
         periodicite=Periodicite.ANNUELLE_EXERCICE,
-        delai_jours_apres_cloture=75,
-        # Vide, et c'est délibéré — voir l'en-tête du module.
-        decalage_par_centre={},
+        # CGI 2026, art. 18 (1) et art. C 44 (3) pour l'IGS : des dates, pas un délai.
+        # Plus de « 75 jours » de repli depuis le 7 décembre 2026 (voir l'en-tête).
+        date_civile_par_centre={
+            CentreRattachement.DGE: (3, 15),
+            CentreRattachement.CIME: (4, 15),
+            CentreRattachement.CDI: (5, 15),
+        },
     ),
     TypeObligation(
         code="PATENTE",
@@ -119,6 +130,9 @@ CATALOGUE_OBLIGATIONS: list[TypeObligation] = [
         # Due en début d'année pour l'année en cours : c'est un droit d'exercer
         # payé d'avance, pas la déclaration d'une période écoulée.
         payable_d_avance=True,
+        # 15 octobre 2026 : l'IGS est libératoire de la patente (CGI art. C 38) ; un
+        # adhérent au synthétique ne la doit pas.
+        regimes_concernes=[RegimeFiscal.REEL],
     ),
 ]
 
